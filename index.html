@@ -5990,6 +5990,16 @@ body.jm-gants #modalMenuBg .jm-menu-groupe > .menu-item{min-height:66px!importan
       <div class="field" style="margin-bottom:0;"><label>Campagne</label><input type="text" id="qqCampagne" list="jmCampagnesListeQq" autocomplete="off" oninput="jmCampagneChoisie(this.value, 'qqOrigine')"><datalist id="jmCampagnesListeQq"></datalist></div>
     </div>
     <div id="qqOuvInfos" style="margin-top:12px;"><button type="button" class="ghost" style="margin:0;" onclick="jmOuvDemanderInfos('whatsapp','devis')">🔑 Demander les infos d'ouverture au client (WhatsApp)</button></div>
+    <details class="field" style="margin-top:14px;">
+      <summary>Demande reçue par e-mail</summary>
+      <label for="qqMailSource">Texte du mail Proton</label>
+      <textarea id="qqMailSource" rows="5" placeholder="Colle ici la demande du client"></textarea>
+      <button type="button" class="ghost" onclick="prefillDevisMail()">Reprendre les champs du mail</button>
+    </details>
+    <div class="field">
+      <label for="qqDateSouhaitee">Date souhaitée par le client</label>
+      <input type="text" id="qqDateSouhaitee" maxlength="80" placeholder="Ex. 3 décembre">
+    </div>
     <div class="field" style="margin-top:14px;">
       <label>Nom du client (pour enregistrer le devis)</label>
       <input type="text" id="qqClientNom" placeholder="Ex: M. Dupont">
@@ -6005,6 +6015,7 @@ body.jm-gants #modalMenuBg .jm-menu-groupe > .menu-item{min-height:66px!importan
       </div>
     </div>
     <button class="primary" style="margin-top:12px;" onclick="avecChargement(this, 'Enregistrement…', () => enregistrerDevis())">💾 Enregistrer le devis</button>
+    <button type="button" class="ghost" style="margin-top:8px;" onclick="copierMessageDevisRapide()">Copier le message client</button>
     <button class="ghost" style="margin-top:8px;" onclick="ouvrirListeDevis()">📋 Mes devis enregistrés</button>
     <button class="ghost" style="margin-top:12px; border-color:rgba(232,115,12,0.4); color:var(--orange);" onclick="devisVersIntervention()"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0;"><path d="M15 7.5a3.5 3.5 0 1 0-4.6 3.3L4 17.2V20h2.8l6.4-6.4A3.5 3.5 0 0 0 15 7.5z"/></svg> Le client accepte — créer l'intervention</button>
     <button type="button" class="ghost" style="margin-top:12px; border-color:rgba(41,128,201,0.4); color:#2980c9;" onclick="jmEnvoyerLienJeuxDepuisDevis()">🎮 Le client accepte — envoyer le lien des jeux (WhatsApp)</button>
@@ -9144,6 +9155,8 @@ async function enregistrerDevis(){
     const devis = {
       numero, ...params,
       clientNom: nom, clientTel: tel,
+      demandeMail: document.getElementById('qqMailSource').value.trim(),
+      dateSouhaitee: document.getElementById('qqDateSouhaitee').value.trim(),
       validiteJours: validite,
       date: now.toISOString(),
       valableJusquau: echeance.toISOString().slice(0,10),
@@ -9152,6 +9165,8 @@ async function enregistrerDevis(){
     const cle = 'devis:' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
     await window.storage.set(cle, JSON.stringify(devis));
     showToast('Devis ' + numero + ' enregistré');
+    document.getElementById('qqMailSource').value = '';
+    document.getElementById('qqDateSouhaitee').value = '';
     document.getElementById('qqClientNom').value = '';
     document.getElementById('qqClientTel').value = '';
   }catch(e){ showToast('Impossible d\'enregistrer le devis'); }
@@ -9175,7 +9190,7 @@ async function ouvrirListeDevis(){
       <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
         <div style="min-width:0;">
           <div style="font-size:13px; font-family:'JetBrains Mono',monospace; color:var(--orange);">${v.numero}</div>
-          <div style="font-size:14.5px; font-weight:700; color:var(--white); margin-top:2px;">${v.clientNom || 'Client non précisé'}</div>
+          <div style="font-size:14.5px; font-weight:700; color:var(--white); margin-top:2px;">${xmlEscape(v.clientNom || 'Client non précisé')}</div>
           <div style="font-size:11.5px; color:var(--grey); margin-top:2px;">${TYPE_LABELS[v.type] || v.type} · ${v.km} km · ${dateLisible}</div>
         </div>
         <div style="text-align:right; flex-shrink:0;">
@@ -9184,7 +9199,17 @@ async function ouvrirListeDevis(){
         </div>
       </div>
       <div style="font-size:11px; color:var(--grey);">Valable jusqu'au ${v.valableJusquau.split('-').reverse().join('/')}</div>
+      ${v.dateSouhaitee ? `<div>Date souhaitée · ${xmlEscape(v.dateSouhaitee)}</div>` : ''}
+      ${v.demandeMail ? `<details><summary>Demande reçue par e-mail</summary><div style="white-space:pre-wrap;overflow-wrap:anywhere">${xmlEscape(v.demandeMail)}</div></details>` : ''}
+      <label class="field">Document demandé
+        <select onchange="enregistrerDocumentDevis('${d.key}', this)">
+          <option value="">En attente du choix</option>
+          ${Object.entries(DOCUMENTS_DEVIS).map(([id, libelle]) =>
+            `<option value="${id}" ${v.documentDemande === id ? 'selected' : ''}>${libelle} · ${fmt(v.total)}</option>`).join('')}
+        </select>
+      </label>
       <div class="quick-actions">
+        <button type="button" class="ghost" style="margin:0;" onclick="copierMessageDevisEnregistre('${d.key}')">Copier le message</button>
         <button type="button" class="ghost" style="margin:0;" onclick="partagerDevisPdf('${d.key}')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0;"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg> PDF</button>
         <button type="button" class="ghost" style="margin:0;" onclick="partagerMessageDevis('${d.key}')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0;"><path d="M21 12a8 8 0 0 1-8 8H8l-5 2 1.5-4.5A8 8 0 1 1 21 12z"/></svg> Message</button>
         <button type="button" class="ghost" style="margin:0;" onclick="devisEnregistreVersIntervention('${d.key}')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0;"><path d="M15 7.5a3.5 3.5 0 1 0-4.6 3.3L4 17.2V20h2.8l6.4-6.4A3.5 3.5 0 0 0 15 7.5z"/></svg> Intervention</button>
@@ -9202,7 +9227,7 @@ async function partagerMessageDevis(key){
       try{ await navigator.share({text: message}); return; }catch(e){ /* partage annulé */ }
     }
     await navigator.clipboard.writeText(message);
-    showToast('Message copié — colle-le dans WhatsApp');
+    showToast('Message copié — colle-le dans le fil du client');
   }catch(e){ showToast('Impossible de préparer le message'); }
 }
 
@@ -9232,18 +9257,100 @@ async function devisEnregistreVersIntervention(key){
   }catch(e){ showToast('Impossible de retrouver ce devis'); }
 }
 
+const DOCUMENTS_DEVIS = {bon: "Bon d’intervention", facture: "Facture"};
+
+function prefillDevisMail(){
+  const mail = document.getElementById('qqMailSource').value.trim();
+  if(!mail){ showToast('Colle d’abord le texte du mail'); return; }
+  const champs = [
+    ['qqClientNom', /^(?:nom(?: du client)?|nom et prénom)$/i],
+    ['qqClientTel', /^(?:téléphone|tél\.?|gsm)$/i],
+    ['qqFrom', /^(?:adresse de départ|départ|enlèvement)$/i],
+    ['qqTo', /^(?:adresse (?:de destination|d’arrivée)|destination|arrivée|livraison)$/i],
+    ['qqDateSouhaitee', /^(?:date souhaitée|date d’intervention)$/i]
+  ];
+  let adressesModifiees = false;
+  let nombre = 0;
+  for(const [id, etiquette] of champs){
+    const input = document.getElementById(id);
+    if(input.value.trim()) continue;
+    const valeurs = [...new Set(mail.split(/\r?\n/).flatMap(ligne => {
+      const separateur = ligne.indexOf(':');
+      if(separateur < 0 || !etiquette.test(ligne.slice(0, separateur).trim())) return [];
+      const valeur = ligne.slice(separateur + 1).trim();
+      return valeur ? [valeur] : [];
+    }))];
+    if(valeurs.length !== 1) continue;
+    input.value = valeurs[0];
+    nombre++;
+    if(id === 'qqFrom' || id === 'qqTo'){
+      input.dispatchEvent(new Event('input', {bubbles:true}));
+      adressesModifiees = true;
+    }
+  }
+  if(adressesModifiees){
+    document.getElementById('qqKm').value = '';
+    document.getElementById('qqResult').textContent = '—';
+    document.getElementById('qqDetail').textContent = '';
+    QQ_DERNIER_CALC = null;
+  }
+  showToast(nombre ? 'Vérifie les champs repris, puis calcule le prix' : 'Complète le devis en te référant au mail');
+}
+
+async function enregistrerDocumentDevis(key, select){
+  select.disabled = true;
+  let precedent = '';
+  try{
+    const v = JSON.parse((await window.storage.get(key)).value);
+    precedent = v.documentDemande || '';
+    v.documentDemande = select.value;
+    await window.storage.set(key, JSON.stringify(v));
+    showToast('Choix du document enregistré');
+  }catch(e){
+    select.value = precedent;
+    showToast('Impossible d’enregistrer le choix du document');
+  }finally{
+    select.disabled = false;
+  }
+}
+
+async function copierMessageDevis(v){
+  await navigator.clipboard.writeText(texteDevisClient(v));
+  showToast('Message copié — colle-le dans le fil Proton');
+}
+
+async function copierMessageDevisRapide(){
+  const v = lireParamsDevis();
+  if(!(v.total > 0)){ showToast('Calcule d’abord le montant du devis'); return; }
+  v.dateSouhaitee = document.getElementById('qqDateSouhaitee').value.trim();
+  try{ await copierMessageDevis(v); }
+  catch(e){ showToast('Copie impossible'); }
+}
+
+async function copierMessageDevisEnregistre(key){
+  try{ await copierMessageDevis(JSON.parse((await window.storage.get(key)).value)); }
+  catch(e){ showToast('Copie impossible'); }
+}
+
 function texteDevisClient(v){
-  const nom = (v.clientNom || '').trim();
-  const ech = v.valableJusquau ? v.valableJusquau.split('-').reverse().join('/') : '';
-  let t = nom ? `Bonjour ${nom},\n\n` : 'Bonjour,\n\n';
-  t += `Voici votre devis ${v.numero} pour : ${TYPE_LABELS[v.type] || v.type}.\n\n`;
-  if(jmMultiTexte(v)) t += jmMultiTexte(v) + '\n\n';
-  t += `Montant estimé : ${fmt(v.total)}\n`;
-  if(ech) t += `Devis valable jusqu'au ${ech}\n`;
-  t += `\nCe montant est établi sur la base des informations communiquées et peut varier selon la situation constatée sur place.\n\n`;
-  t += `Je reste à votre disposition pour convenir d'une intervention.\n\n`;
-  t += `${COMPANY.name}\n${COMPANY.phone}`;
-  return t;
+  const prix = fmt(v.total);
+  const trajet = [];
+  if(v.from) trajet.push(`Départ — ${v.from}`);
+  if(v.to && v.to !== 'Non réalisé') trajet.push(`Destination — ${v.to}`);
+  if(v.dateSouhaitee) trajet.push(`Date souhaitée — ${v.dateSouhaitee}`);
+  const prestations = jmMultiTexte(v);
+  return [
+    'Bonjour,',
+    `Voici votre devis${v.numero ? ' ' + v.numero : ''} pour la prestation suivante — ${TYPE_LABELS[v.type] || v.type}.`,
+    trajet.join('\n'),
+    prestations,
+    `Prix total proposé — ${prix}`,
+    'Merci d’indiquer par retour de mail le document que vous souhaitez recevoir. Vous pouvez nous communiquer votre choix avant d’accepter le devis.\n' +
+      Object.values(DOCUMENTS_DEVIS).map(libelle => `• ${libelle} — ${prix}`).join('\n'),
+    'Si le tarif vous convient, merci de nous confirmer votre accord. Nous vous confirmerons ensuite le créneau.',
+    v.valableJusquau ? `Devis valable jusqu’au ${v.valableJusquau.split('-').reverse().join('/')}.` : '',
+    `${COMPANY.name}\n${COMPANY.phone}`
+  ].filter(Boolean).join('\n\n');
 }
 
 async function partagerDevisPdf(key){
@@ -9871,7 +9978,7 @@ function appliquerDistanceVerifiee(km){
   document.getElementById('blocVerifKm').style.display = 'none';
 }
 
-const APP_VERSION = 'jm-express-bon-v363';
+const APP_VERSION = 'jm-express-bon-v364';
 function numeroVersion(tag){
   const m = String(tag || '').match(/v(\d+)$/);
   return m ? Number(m[1]) : NaN;
