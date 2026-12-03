@@ -357,6 +357,7 @@
   html[data-theme="dark"] .qq-result{background:#0a1014; border:1px solid var(--line);}
   .qq-label{font-family:'JetBrains Mono',monospace; font-size:11px; color:rgba(255,255,255,0.5); text-transform:uppercase; letter-spacing:2px; margin-bottom:10px;}
   .qq-amount{font-family:'Oswald',sans-serif; font-size:52px; font-weight:700; color:var(--orange); line-height:1;}
+  button.qq-message-action{display:block;width:100%;min-height:48px;margin:0;}
   .qq-hint{font-size:13.5px; color:rgba(255,255,255,0.6); margin-top:10px;}
 
   .extras-list{display:flex; flex-direction:column; gap:2px; margin-bottom:14px;}
@@ -5981,6 +5982,12 @@ body.jm-gants #modalMenuBg .jm-menu-groupe > .menu-item{min-height:66px!importan
     <div class="qq-result">
       <div class="qq-label">Estimation</div>
       <div class="qq-amount" id="qqResult">0,00 €</div>
+      <div class="field" style="margin:14px 0 8px;">
+        <label for="qqClientTel" style="color:#fff;">Téléphone du client</label>
+        <input type="tel" id="qqClientTel" autocomplete="tel" placeholder="0470 ...">
+      </div>
+      <button type="button" class="primary qq-message-action" onclick="preparerMessageDevisRapide()">Préparer le message client</button>
+      <div class="qq-hint">Ouvrir Messages ou copier le texte après validation.</div>
       <div class="qq-hint" id="qqDetail" style="text-align:left; line-height:1.5;"></div>
       <div class="qq-hint">Prix indicatif — à confirmer une fois sur place. Même moteur de calcul que l'intervention.</div>
     </div>
@@ -6006,16 +6013,11 @@ body.jm-gants #modalMenuBg .jm-menu-groupe > .menu-item{min-height:66px!importan
     </div>
     <div class="field-row">
       <div class="field" style="margin-bottom:0;">
-        <label>Téléphone</label>
-        <input type="tel" id="qqClientTel" placeholder="0470 ...">
-      </div>
-      <div class="field" style="margin-bottom:0;">
         <label>Validité (jours)</label>
         <input type="number" id="qqValidite" value="15" min="1" step="1" inputmode="numeric">
       </div>
     </div>
     <button class="primary" style="margin-top:12px;" onclick="avecChargement(this, 'Enregistrement…', () => enregistrerDevis())">💾 Enregistrer le devis</button>
-    <button type="button" class="ghost" style="margin-top:8px;" onclick="preparerMessageDevisRapide()">Préparer le message client</button>
     <button class="ghost" style="margin-top:8px;" onclick="ouvrirListeDevis()">📋 Mes devis enregistrés</button>
     <button class="ghost" style="margin-top:12px; border-color:rgba(232,115,12,0.4); color:var(--orange);" onclick="devisVersIntervention()"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0;"><path d="M15 7.5a3.5 3.5 0 1 0-4.6 3.3L4 17.2V20h2.8l6.4-6.4A3.5 3.5 0 0 0 15 7.5z"/></svg> Le client accepte — créer l'intervention</button>
     <button type="button" class="ghost" style="margin-top:12px; border-color:rgba(41,128,201,0.4); color:#2980c9;" onclick="jmEnvoyerLienJeuxDepuisDevis()">🎮 Le client accepte — envoyer le lien des jeux (WhatsApp)</button>
@@ -9220,8 +9222,8 @@ async function ouvrirListeDevis(){
             `<option value="${id}" ${v.documentDemande === id ? 'selected' : ''}>${libelle} · ${fmt(v.total)}</option>`).join('')}
         </select>
       </label>
+      <button type="button" class="primary qq-message-action" onclick="preparerMessageDevisEnregistre('${d.key}')">Préparer le message client</button>
       <div class="quick-actions">
-        <button type="button" class="ghost" style="margin:0;" onclick="preparerMessageDevisEnregistre('${d.key}')">Préparer le message</button>
         <button type="button" class="ghost" style="margin:0;" onclick="partagerDevisPdf('${d.key}')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0;"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg> PDF</button>
         <button type="button" class="ghost" style="margin:0;" onclick="partagerMessageDevis('${d.key}')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0;"><path d="M21 12a8 8 0 0 1-8 8H8l-5 2 1.5-4.5A8 8 0 1 1 21 12z"/></svg> Message</button>
         <button type="button" class="ghost" style="margin:0;" onclick="devisEnregistreVersIntervention('${d.key}')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0;"><path d="M15 7.5a3.5 3.5 0 1 0-4.6 3.3L4 17.2V20h2.8l6.4-6.4A3.5 3.5 0 0 0 15 7.5z"/></svg> Intervention</button>
@@ -10031,7 +10033,7 @@ function appliquerDistanceVerifiee(km){
   document.getElementById('blocVerifKm').style.display = 'none';
 }
 
-const APP_VERSION = 'jm-express-bon-v365';
+const APP_VERSION = 'jm-express-bon-v365-r2';
 function numeroVersion(tag){
   const m = String(tag || '').match(/v(\d+)$/);
   return m ? Number(m[1]) : NaN;
