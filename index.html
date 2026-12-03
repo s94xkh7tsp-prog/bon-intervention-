@@ -6015,7 +6015,7 @@ body.jm-gants #modalMenuBg .jm-menu-groupe > .menu-item{min-height:66px!importan
       </div>
     </div>
     <button class="primary" style="margin-top:12px;" onclick="avecChargement(this, 'Enregistrement…', () => enregistrerDevis())">💾 Enregistrer le devis</button>
-    <button type="button" class="ghost" style="margin-top:8px;" onclick="copierMessageDevisRapide()">Copier le message client</button>
+    <button type="button" class="ghost" style="margin-top:8px;" onclick="preparerMessageDevisRapide()">Préparer le message client</button>
     <button class="ghost" style="margin-top:8px;" onclick="ouvrirListeDevis()">📋 Mes devis enregistrés</button>
     <button class="ghost" style="margin-top:12px; border-color:rgba(232,115,12,0.4); color:var(--orange);" onclick="devisVersIntervention()"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0;"><path d="M15 7.5a3.5 3.5 0 1 0-4.6 3.3L4 17.2V20h2.8l6.4-6.4A3.5 3.5 0 0 0 15 7.5z"/></svg> Le client accepte — créer l'intervention</button>
     <button type="button" class="ghost" style="margin-top:12px; border-color:rgba(41,128,201,0.4); color:#2980c9;" onclick="jmEnvoyerLienJeuxDepuisDevis()">🎮 Le client accepte — envoyer le lien des jeux (WhatsApp)</button>
@@ -6023,6 +6023,18 @@ body.jm-gants #modalMenuBg .jm-menu-groupe > .menu-item{min-height:66px!importan
     <button class="ghost close-modal" onclick="closeQuickQuote()" style="margin-top:8px;">Fermer</button>
   </div>
 </div>
+
+<dialog id="dialogMessageDevis" aria-labelledby="titreMessageDevis" style="width:min(92vw,480px);max-height:85dvh;overflow:auto;background:var(--card,#181818);color:var(--white,#fff);border:1px solid var(--line);border-radius:14px;padding:16px;">
+  <h2 id="titreMessageDevis">Vérifier le message client</h2>
+  <div id="destinataireMessageDevis" style="margin-bottom:8px;"></div>
+  <div class="field">
+    <label for="texteMessageDevis">Message et prix proposé</label>
+    <textarea id="texteMessageDevis" rows="8"></textarea>
+  </div>
+  <button id="ouvrirMessagesDevis" type="button" class="primary" onclick="ouvrirSMSDevis()">Valider et ouvrir Messages</button>
+  <button type="button" class="ghost" onclick="copierMessageDevis()">Valider et copier le texte</button>
+  <form method="dialog"><button class="ghost">Fermer</button></form>
+</dialog>
 
 <div class="modal-bg" id="modalMoteurBg">
   <div class="modal">
@@ -9209,7 +9221,7 @@ async function ouvrirListeDevis(){
         </select>
       </label>
       <div class="quick-actions">
-        <button type="button" class="ghost" style="margin:0;" onclick="copierMessageDevisEnregistre('${d.key}')">Copier le message</button>
+        <button type="button" class="ghost" style="margin:0;" onclick="preparerMessageDevisEnregistre('${d.key}')">Préparer le message</button>
         <button type="button" class="ghost" style="margin:0;" onclick="partagerDevisPdf('${d.key}')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0;"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg> PDF</button>
         <button type="button" class="ghost" style="margin:0;" onclick="partagerMessageDevis('${d.key}')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0;"><path d="M21 12a8 8 0 0 1-8 8H8l-5 2 1.5-4.5A8 8 0 1 1 21 12z"/></svg> Message</button>
         <button type="button" class="ghost" style="margin:0;" onclick="devisEnregistreVersIntervention('${d.key}')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0;"><path d="M15 7.5a3.5 3.5 0 1 0-4.6 3.3L4 17.2V20h2.8l6.4-6.4A3.5 3.5 0 0 0 15 7.5z"/></svg> Intervention</button>
@@ -9314,22 +9326,63 @@ async function enregistrerDocumentDevis(key, select){
   }
 }
 
-async function copierMessageDevis(v){
-  await navigator.clipboard.writeText(texteDevisClient(v));
-  showToast('Message copié — colle-le dans le fil Proton');
+function afficherMessageDevis(v){
+  const dialog = document.getElementById('dialogMessageDevis');
+  const brut = String(v.clientTel || '').trim();
+  const numero = /^[+\d\s().-]+$/.test(brut) ? jmClientTel(brut) : '';
+  const tel = /^[1-9]\d{7,14}$/.test(numero) && (!numero.startsWith('32') || /^32\d{8,9}$/.test(numero))
+    ? '+' + numero : '';
+  document.getElementById('texteMessageDevis').value = texteDevisClient(v);
+  document.getElementById('destinataireMessageDevis').textContent = tel
+    ? 'Destinataire SMS : ' + tel
+    : 'Aucun numéro exploitable. Tu peux copier le texte.';
+  const bouton = document.getElementById('ouvrirMessagesDevis');
+  bouton.dataset.tel = tel;
+  bouton.disabled = !tel;
+  dialog.showModal();
 }
 
-async function copierMessageDevisRapide(){
+function preparerMessageDevisRapide(){
   const v = lireParamsDevis();
-  if(!(v.total > 0)){ showToast('Calcule d’abord le montant du devis'); return; }
+  if(!(v.total > 0) || !v.detail || v.detail.calculTrajetsIncomplet){
+    showToast('Calcule d’abord le montant du devis');
+    return;
+  }
   v.dateSouhaitee = document.getElementById('qqDateSouhaitee').value.trim();
-  try{ await copierMessageDevis(v); }
-  catch(e){ showToast('Copie impossible'); }
+  v.clientTel = document.getElementById('qqClientTel').value.trim();
+  afficherMessageDevis(v);
 }
 
-async function copierMessageDevisEnregistre(key){
-  try{ await copierMessageDevis(JSON.parse((await window.storage.get(key)).value)); }
-  catch(e){ showToast('Copie impossible'); }
+async function preparerMessageDevisEnregistre(key){
+  try{
+    const v = JSON.parse((await window.storage.get(key)).value);
+    if(!(Number(v.total) > 0)){ showToast('Ce devis ne contient pas de montant'); return; }
+    afficherMessageDevis(v);
+  }catch(e){ showToast('Impossible de préparer le message'); }
+}
+
+function ouvrirSMSDevis(){
+  const tel = document.getElementById('ouvrirMessagesDevis').dataset.tel;
+  const message = document.getElementById('texteMessageDevis').value.trim();
+  if(!tel || !message) return;
+  const separateur = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? '&' : '?';
+  location.href = 'sms:' + tel + separateur + 'body=' + encodeURIComponent(message);
+}
+
+async function copierMessageDevis(){
+  const champ = document.getElementById('texteMessageDevis');
+  const message = champ.value.trim();
+  if(!message) return;
+  try{
+    await navigator.clipboard.writeText(message);
+    document.getElementById('dialogMessageDevis').close();
+    showToast('Message copié — prêt à coller');
+  }catch(e){
+    champ.focus();
+    champ.setSelectionRange(0, champ.value.length);
+    document.getElementById('destinataireMessageDevis').textContent = 'Copie le texte sélectionné avec le menu de ton appareil.';
+  }
 }
 
 function texteDevisClient(v){
@@ -9345,7 +9398,7 @@ function texteDevisClient(v){
     trajet.join('\n'),
     prestations,
     `Prix total proposé — ${prix}`,
-    'Merci d’indiquer par retour de mail le document que vous souhaitez recevoir. Vous pouvez nous communiquer votre choix avant d’accepter le devis.\n' +
+    'Merci d’indiquer en réponse à ce message le document que vous souhaitez recevoir. Vous pouvez nous communiquer votre choix avant d’accepter le devis.\n' +
       Object.values(DOCUMENTS_DEVIS).map(libelle => `• ${libelle} — ${prix}`).join('\n'),
     'Si le tarif vous convient, merci de nous confirmer votre accord. Nous vous confirmerons ensuite le créneau.',
     v.valableJusquau ? `Devis valable jusqu’au ${v.valableJusquau.split('-').reverse().join('/')}.` : '',
@@ -9978,7 +10031,7 @@ function appliquerDistanceVerifiee(km){
   document.getElementById('blocVerifKm').style.display = 'none';
 }
 
-const APP_VERSION = 'jm-express-bon-v364';
+const APP_VERSION = 'jm-express-bon-v365';
 function numeroVersion(tag){
   const m = String(tag || '').match(/v(\d+)$/);
   return m ? Number(m[1]) : NaN;
