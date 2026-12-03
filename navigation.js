@@ -23,7 +23,16 @@
   const service=document.createElement('p');service.textContent=onSite()?'Intervention sur place — à l’adresse indiquée.':'Calcul selon les informations renseignées.';
   panel.append(title,amount,service);
   if(onSite() && $('tgRetour')?.classList.contains('on') && typeof lastCalc!=='undefined' && !lastCalc?.kmRetourVerifie){const note=document.createElement('p');note.textContent='Retour à vide non vérifié : '+($('kmRetourVide')?.value||'0')+' km. Vérifie cette distance dans le détail avant d’enregistrer.';panel.append(note);}
-  const close=document.createElement('button');close.type='button';close.className='primary';close.textContent='Voir le détail et enregistrer';close.onclick=()=>{bg.remove();total.scrollIntoView({behavior:'smooth',block:'center'});};panel.append(close);bg.append(panel);document.body.append(bg);close.focus();
+  const devis = lastCalc;
+  if (Number(devis?.total) > 0) {
+   const message = document.createElement('button');
+   message.type = 'button';
+   message.className = 'primary';
+   message.textContent = 'Préparer le message client';
+   message.onclick = () => afficherMessageDevis({...devis, clientTel: devis.telClient});
+   panel.append(message);
+  }
+  const close=document.createElement('button');close.type='button';close.className='ghost';close.textContent='Voir le détail et enregistrer';close.onclick=()=>{bg.remove();total.scrollIntoView({behavior:'smooth',block:'center'});};panel.append(close);bg.append(panel);document.body.append(bg);close.focus();
  }
  function confirmCalculation(items){
   return new Promise(resolve=>{
