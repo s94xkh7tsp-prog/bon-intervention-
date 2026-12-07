@@ -10033,7 +10033,7 @@ function appliquerDistanceVerifiee(km){
   document.getElementById('blocVerifKm').style.display = 'none';
 }
 
-const APP_VERSION = 'jm-express-bon-v367';
+const APP_VERSION = 'jm-express-bon-v369';
 function numeroVersion(tag){
   const m = String(tag || '').match(/v(\d+)$/);
   return m ? Number(m[1]) : NaN;
@@ -22312,17 +22312,19 @@ window.jmEffacerAdresse = function(id){ const f = document.getElementById(id); i
   };
   // ---------- Repère autoroute ----------
   window.jmAsRepere = () => { panneau('repere'); $('asRepereP').style.display = 'block'; };
-  window.jmAsLocaliser = async function(){
+  window.jmAsLocaliser = async function(resolver){
     const texte = $('asRepereTexte').value.trim(); if(!texte){ showToast('Écris ou dicte le repère'); return; }
-    if(!pret()) return;
+    if(!resolver && !pret()) return;
+    REPERE = null;
     $('asResultat').innerHTML = '<div class="km-mention">⏳ Recherche dans la cartographie…</div>';
     try{
-      const r = await syncApi('/ia/localiser', {texte}); REPERE = r;
+      const r = await (resolver ? resolver(texte) : syncApi('/ia/localiser', {texte})); REPERE = r;
       const q = r.demande || {}, champ = (l, v) => v ? '<div class="ticket-row" style="border:0; padding:3px 0;"><span class="l">' + l + '</span><span class="v">' + esc(v) + '</span></div>' : '';
       let h = champ('Autoroute', q.route) + champ('Sens', q.direction || 'non précisé') + champ('Repère', r.repere || (q.sortie ? 'Sortie ' + q.sortie : q.nomSortie ? 'Sortie ' + q.nomSortie : q.borne ? 'Borne ' + q.borne : '')) + champ('Commune', r.commune) +
         champ('Sorties proches', (r.sortiesProches || []).map(s => s.ref + (s.nom ? ' ' + s.nom : '') + ' (' + String(s.km).replace('.', ',') + ' km)').join(' · ')) + champ('Coordonnées', r.position ? r.position.lat + ', ' + r.position.lon : '');
       const manque = (r.manquant || []).length ? '<div class="km-mention" style="border-left-color:var(--jm-attention);">À préciser : ' + r.manquant.join(', ') + '</div>' : '';
-      if(!r.position){ $('asResultat').innerHTML = '<div class="jm-as-conf jm-as-faible">⚠️ Localisation à confirmer — ' + esc(r.message || r.erreur || 'repère incomplet') + '</div>' + h + manque; return; }
+      if(!r.position){ $('asResultat').innerHTML = '<div class="jm-as-conf jm-as-faible">⚠️ Localisation à confirmer — ' + esc(r.message || r.erreur || 'repère incomplet') + '</div>' + h + manque + '<div class="km-mention">Demande son point GPS ou la dernière sortie et le sens.</div>'; return; }
+      if(r.sensVerifie === false){ $('asResultat').innerHTML = '<div class="jm-as-conf jm-as-moyen">⚠️ Repère indicatif — chaussée non confirmée</div>' + h + '<div class="km-mention">Confirme le point GPS ou la dernière sortie et le sens avant de te déplacer.</div>'; return; }
       const conf = r.confiance === 'elevee' ? ['✅ Position confirmée par la cartographie (' + esc(r.source) + ')', 'ok'] : r.confiance === 'moyenne' ? ['⚠️ Position trouvée — sens à confirmer', 'moyen'] : ['⚠️ Localisation à confirmer (' + r.candidats + ' repères possibles)', 'faible'];
       const ll = r.position.lat + ',' + r.position.lon;
       $('asResultat').innerHTML = '<div class="jm-as-conf jm-as-' + conf[1] + '">' + conf[0] + '</div>' + h + manque +
@@ -22338,7 +22340,7 @@ window.jmEffacerAdresse = function(id){ const f = document.getElementById(id); i
     window.JM_REPERE_INCERTAIN = !!on;
   }
   window.jmAsUtiliserRepere = function(){
-    const r = REPERE; if(!r || !r.position) return;
+    const r = REPERE; if(!r || !r.position || r.sensVerifie === false) return;
     const incertain = r.confiance !== 'elevee';
     if(incertain && !confirm('⚠️ Localisation à confirmer\n\n' + (r.confiance === 'moyenne' ? 'Le sens de circulation n\'est pas confirmé.' : 'Plusieurs repères possibles.') + '\nUtiliser cette position comme lieu de prise en charge ? Le prix restera marqué « adresse à confirmer ».')) return;
     closeAssistant(); if(typeof showTab === 'function') showTab('tabNouveau');
@@ -23506,36 +23508,50 @@ window.jmOuvrirChatGPT = async function(){
   if(typeof jmAsQuestion === 'function'){ const _q = jmAsQuestion; window.jmAsQuestion = function(m){ const r = _q.apply(this, arguments); const btn = document.querySelector('#asQuestionP button.primary'); if(btn) btn.setAttribute('onclick', "avecChargement(this, 'Recherche…', () => jmAsDemander())"); return r; }; }
   if(typeof openAssistant === 'function'){ const _o = openAssistant; window.openAssistant = function(){ const r = _o.apply(this, arguments); majMode(); return r; }; }
   // ---------- Repère autoroute sans serveur : lecture locale + OpenStreetMap ----------
-  const kmD = (a, b) => { const R = 6371000, r = x => x * Math.PI / 180, dLa = r(b.lat - a.lat), dLo = r(b.lon - a.lon); const h = Math.sin(dLa / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
   function lire(t){
     t = String(t || '').replace(/\s+/g, ' ');
     const mr = t.match(/\b([AERaer])\s?-?\s?(\d{1,3})\b/), ms = t.match(/sortie\s*(?:n[°o]\s*|num[ée]ro\s*|nr\s*)?(\d{1,3}[a-z]?)\b/i);
-    const mn = !ms && t.match(/sortie\s+(?:de\s+|d['’])?([A-ZÀ-Ý][\p{L}'’ -]{2,40}?)(?=\s+(?:direction|vers|dir\.?)\b|,|$)/u);
-    const mb = t.match(/(?:borne|bk|pk|km|kilom[eè]tre|rep[eè]re(?:\s+kilom[ée]trique)?)\s*(\d{1,3}(?:[.,]\d{1,2})?)/i), md = t.match(/(?:direction|vers|dir\.?)\s+([\p{L}'’ -]{2,40}?)(?=,|\s+(?:borne|sortie|km)|$)/iu);
+    const mn = !ms && t.match(/sortie\s+(?:de\s+|d['’])?([A-ZÀ-Ý][\p{L}'’ -]{2,40}?)(?=\s+(?:direction|sens|vers|dir\.?)\b|,|$)/u);
+    const mb = t.match(/(?:borne|bk|pk|km|kilom[eè]tre|rep[eè]re(?:\s+kilom[ée]trique)?)\s*(\d{1,3}(?:[.,]\d{1,2})?)/i), md = t.match(/(?:direction|sens|vers|dir\.?)\s+([\p{L}'’ -]{2,40}?)(?=,|\s+(?:borne|sortie|km)|$)/iu);
     return {route: mr ? mr[1].toUpperCase() + mr[2] : null, sortie: ms ? ms[1].toLowerCase() : null, nomSortie: mn ? mn[1].trim() : null, borne: mb ? mb[1].replace(',', '.') : null, direction: md ? md[1].trim() : null};
   }
-  async function overpass(q){ const r = await fetch('https://overpass-api.de/api/interpreter', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:'data=' + encodeURIComponent(q)}); if(!r.ok) throw new Error('overpass ' + r.status); return (await r.json()).elements || []; }
+  async function overpass(q, signal){ const r = await fetch('https://overpass-api.de/api/interpreter', {signal, method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:'data=' + encodeURIComponent(q)}); if(!r.ok) throw new Error('overpass ' + r.status); return (await r.json()).elements || []; }
   window.jmLocaliserLocal = async function(texte){
     const q = lire(texte), manquant = []; if(!q.route) manquant.push('autoroute'); if(!q.sortie && !q.borne && !q.nomSortie) manquant.push('numéro de sortie, borne ou repère'); if(!q.direction) manquant.push('sens (direction)');
     if(!q.route || (!q.sortie && !q.borne && !q.nomSortie)) return {demande: q, manquant, confiance: 'incomplet'};
     const L = q.route[0], num = q.route.slice(1), re = L === 'E' ? 'E ?' + num + '([^0-9]|$)' : '(^|;) ?' + L + ' ?' + num + '(;|$)';
     const routes = 'area(3600052411)->.be;(way["highway"~"^(motorway|trunk|motorway_link)$"]["ref"~"' + re + '"](area.be);way["highway"~"^(motorway|trunk)$"]["int_ref"~"' + re + '"](area.be);)->.w;';
     let f, type; if(q.sortie){ f = 'node(w.w)["highway"="motorway_junction"]["ref"~"^' + q.sortie + '$",i];'; type = 'sortie'; } else if(q.nomSortie){ f = 'node(w.w)["highway"="motorway_junction"]["name"~"' + q.nomSortie.replace(/["\\]/g, '') + '",i];'; type = 'sortie'; } else { const [e, d] = q.borne.split('.'); f = 'node(w.w)["highway"="milestone"]["distance"~"^' + e + (d ? '[.,]' + d : '([.,]0+)?') + '$"];'; type = 'borne'; }
-    let pts; try{ pts = (await overpass('[out:json][timeout:20];' + routes + f + 'out body;')).filter(x => x.lat); }catch(e){ return {demande: q, manquant, confiance: 'a_confirmer', erreur: 'cartographie indisponible'}; }
-    if(!pts.length) return {demande: q, manquant, confiance: 'a_confirmer', type, message: 'Repère non trouvé dans la cartographie'};
-    const c = pts[0], g = pts.filter(x => kmD(c, x) < 2500), pos = {lat: g.reduce((s, x) => s + x.lat, 0) / g.length, lon: g.reduce((s, x) => s + x.lon, 0) / g.length};
-    let voisines = [], commune = null;
-    try{ const v = (await overpass('[out:json][timeout:15];' + routes + 'node(w.w)["highway"="motorway_junction"](around:12000,' + pos.lat + ',' + pos.lon + ');out body;')).filter(x => x.lat && (x.tags || {}).ref && x.tags.ref !== (c.tags || {}).ref); const vu = new Set(); voisines = v.map(x => ({ref: x.tags.ref, nom: x.tags.name || '', km: Math.round(kmD(pos, x) / 100) / 10})).sort((a, b) => a.km - b.km).filter(x => !vu.has(x.ref) && vu.add(x.ref)).slice(0, 3); }catch(e){}
-    try{ const r = await fetch('https://nominatim.openstreetmap.org/reverse?format=json&zoom=12&lat=' + pos.lat + '&lon=' + pos.lon); const a = (await r.json()).address || {}; commune = a.town || a.city || a.village || a.municipality || null; }catch(e){}
-    return {demande: q, manquant, type, confiance: pts.length > g.length ? 'a_confirmer' : (q.direction ? 'elevee' : 'moyenne'), position: {lat: Math.round(pos.lat * 1e6) / 1e6, lon: Math.round(pos.lon * 1e6) / 1e6}, repere: type === 'sortie' ? 'Sortie ' + ((c.tags || {}).ref || '') + ((c.tags || {}).name ? ' — ' + c.tags.name : '') : 'Borne ' + q.borne, commune, sortiesProches: voisines, candidats: pts.length, source: 'OpenStreetMap'};
+    if(!q.direction) return {demande: q, manquant, type, message: 'sens de circulation à préciser'};
+    const controle = new AbortController();
+    const {signal} = controle;
+    let minuterie;
+    let dernier = {demande: q, manquant, type, erreur: 'cartographie sans réponse après 10 secondes'};
+    const limite = new Promise(resolve => { minuterie = setTimeout(() => { resolve(dernier); controle.abort(); }, 10000); });
+    async function chercher(){
+      let pts;
+      try{
+        const elements = await overpass('[out:json][timeout:8];' + routes + f + 'out body;', signal);
+        const uniques = new Map(elements.filter(x => Number.isFinite(x.lat) && Number.isFinite(x.lon)).map(x => [x.lat + ',' + x.lon, x]));
+        pts = [...uniques.values()];
+      }catch(e){ return {...dernier, erreur: 'cartographie indisponible'}; }
+      if(!pts.length) return {...dernier, erreur: 'repère non trouvé dans la cartographie'};
+      if(pts.length !== 1) return {...dernier, erreur: 'plusieurs points possibles — ne pas choisir une chaussée', candidats: pts.length};
+      const c = pts[0], pos = {lat: c.lat, lon: c.lon};
+      dernier = {demande: q, manquant, type, confiance: 'moyenne', sensVerifie: false, position: pos,
+        repere: type === 'sortie' ? 'Sortie ' + ((c.tags || {}).ref || q.sortie || '') + ((c.tags || {}).name ? ' — ' + c.tags.name : '') : 'Borne ' + q.borne,
+        candidats: 1, source: 'OpenStreetMap'};
+      return dernier;
+    }
+    try{ return await Promise.race([chercher(), limite]); }
+    finally{ clearTimeout(minuterie); }
   };
   if(typeof jmAsLocaliser === 'function'){
     const _l = jmAsLocaliser;
     window.jmAsLocaliser = async function(){   // même affichage qu'avant, sans passer par le serveur
       if(!navigator.onLine){ $('asResultat').innerHTML = '<div class="km-mention">Hors ligne : la cartographie est nécessaire pour confirmer un repère. Note autoroute, sens et repère, et réessaie avec du réseau.</div>'; return; }
-      const o = window.syncApi, a = window.syncActif;
-      window.syncApi = async (chemin, corps) => chemin === '/ia/localiser' ? jmLocaliserLocal(corps.texte) : o(chemin, corps); window.syncActif = () => true;
-      try{ await _l.apply(this, arguments); noter('repere', ($('asRepereTexte') || {}).value, 'local'); } finally { window.syncApi = o; window.syncActif = a; }
+      await _l.call(this, window.jmLocaliserLocal);
+      noter('repere', ($('asRepereTexte') || {}).value, 'local');
     };
   }
 })();
