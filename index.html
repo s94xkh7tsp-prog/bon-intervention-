@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- jm-express-bon-v370 : marqueur de livraison (doit correspondre à CACHE_NAME de sw.js) -->
+<!-- jm-express-bon-v371 : marqueur de livraison (doit correspondre à CACHE_NAME de sw.js) -->
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
@@ -2211,6 +2211,48 @@ body.jm-gants #modalMenuBg .jm-menu-groupe > .menu-item{min-height:66px!importan
 
 
 
+<style id="jm-reperes-visuels">
+:root{--jm-rep-bg:#fff;--jm-rep-text:#172b38;--jm-rep-line:#bacad5}
+html[data-theme="dark"]{--jm-rep-bg:#14222c;--jm-rep-text:#f2f7fa;--jm-rep-line:#426070}
+[data-jm-rep]{--jm-rep-accent:#155b91;--jm-rep-tint:#edf6ff;--jm-rep-on:#d3eaff}
+[data-jm-rep="argent"]{--jm-rep-accent:#087344;--jm-rep-tint:#ecf9f0;--jm-rep-on:#d4f2df}
+[data-jm-rep="temps"]{--jm-rep-accent:#7d4a08;--jm-rep-tint:#fff4db;--jm-rep-on:#ffe7ab}
+[data-jm-rep="frais"]{--jm-rep-accent:#6d459d;--jm-rep-tint:#f5efff;--jm-rep-on:#e8d9ff}
+html[data-theme="dark"] [data-jm-rep]{--jm-rep-accent:#83c9ff;--jm-rep-tint:#162b3b;--jm-rep-on:#204862}
+html[data-theme="dark"] [data-jm-rep="argent"]{--jm-rep-accent:#7be6a8;--jm-rep-tint:#142e27;--jm-rep-on:#1c523a}
+html[data-theme="dark"] [data-jm-rep="temps"]{--jm-rep-accent:#ffd57b;--jm-rep-tint:#302717;--jm-rep-on:#594018}
+html[data-theme="dark"] [data-jm-rep="frais"]{--jm-rep-accent:#d9b8ff;--jm-rep-tint:#2b2240;--jm-rep-on:#493465}
+#tabNouveau .toggle[data-jm-rep],#modalQuickQuoteBg .toggle[data-jm-rep],
+#tabNouveau .jm-rep-bloc,#modalQuickQuoteBg .jm-rep-bloc,#jm-rep-list button{
+  border:1px solid color-mix(in srgb,var(--jm-rep-accent) 70%,var(--jm-rep-line))!important;
+  border-inline-start:4px solid var(--jm-rep-accent)!important;
+  color:var(--jm-rep-text)!important;background:var(--jm-rep-tint)!important;
+  box-shadow:none!important;border-radius:12px;font-weight:700}
+#tabNouveau .toggle[data-jm-rep],#modalQuickQuoteBg .toggle[data-jm-rep]{min-height:44px}
+#tabNouveau .toggle[data-jm-rep].on,#modalQuickQuoteBg .toggle[data-jm-rep].on{
+  background:var(--jm-rep-on)!important;color:var(--jm-rep-text)!important;border-color:var(--jm-rep-accent)!important}
+.toggle[data-jm-rep].on::after{content:"✓";font-weight:900;margin-inline-start:.35em;color:var(--jm-rep-accent)}
+.toggle[data-jm-rep] svg,.toggle[data-jm-rep] .sub{color:var(--jm-rep-accent)}
+.jm-rep-bloc{padding:10px 12px}
+.jm-rep-bloc>summary{min-height:31px;cursor:pointer}
+.jm-rep-bloc>label{color:var(--jm-rep-accent)!important}
+#jmProgression .jm-rep-open{grid-column:1/-1;min-height:44px;display:flex;align-items:center;justify-content:space-between;
+  padding:0 12px;margin:0;border:1px solid var(--jm-rep-line);border-radius:11px;background:var(--jm-rep-bg);
+  color:var(--jm-rep-text);font-size:13px;font-weight:800;text-align:left;width:100%}
+#jmProgression .jm-rep-open small{color:inherit;opacity:.82;font-size:11px;font-weight:600}
+#jm-rep-dialog{position:fixed;inset:0;width:min(92vw,460px);max-height:86vh;max-height:86dvh;overflow:auto;
+  color:var(--jm-rep-text);background:var(--jm-rep-bg);padding:16px;border:1px solid var(--jm-rep-line);border-radius:18px;margin:auto}
+#jm-rep-dialog::backdrop{background:rgba(0,0,0,.68)}
+#jm-rep-dialog h2{margin:0 0 4px;font-size:20px}
+#jm-rep-dialog p{margin:4px 0 14px;font-size:13px;line-height:1.35}
+#jm-rep-list section{margin:12px 0}
+#jm-rep-list h3{margin:0 0 5px;font-size:13px;color:var(--jm-rep-accent)}
+#jm-rep-list .jm-rep-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#jm-rep-list button{min-height:44px;line-height:1.15;font-size:12px;padding:7px;text-align:left;overflow-wrap:anywhere}
+#jm-rep-close{background:var(--jm-rep-bg);color:var(--jm-rep-text);border:1px solid var(--jm-rep-line);
+  border-radius:11px;min-height:44px;width:100%;margin-top:5px;font-weight:700}
+.jm-rep-flash,[data-jm-rep]:focus-visible,.jm-rep-open:focus-visible,#jm-rep-dialog button:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+</style>
 </head>
 <body>
 
@@ -3445,7 +3487,7 @@ body.jm-gants #modalMenuBg .jm-menu-groupe > .menu-item{min-height:66px!importan
         <div class="km-mention" style="margin-top:8px;">Deuxième trajet après le contrôle (ramener le véhicule au garage ou chez le client), facturé à ton tarif km habituel.</div>
       </div>
 
-      <div class="km-mention" style="margin-top:10px;">⏱ Pour le temps d'attente sur place, utilise « Minutes d'attente » dans les options avancées.</div>
+      <div class="km-mention" style="margin-top:10px;">⏱ Pour le temps d'attente sur place, ouvre « Temps d’attente sur place » depuis « Options utiles ».</div>
     </div>
 
     <div class="field" id="blocSupplement" style="display:none;">
@@ -3673,6 +3715,7 @@ body.jm-gants #modalMenuBg .jm-menu-groupe > .menu-item{min-height:66px!importan
       </div>
     </div>
 
+    <div class="field" id="jmRepRemise">
     <button type="button" class="ghost" onclick="jmClientRemiseOuvrir()">Choisir une remise fidélité</button><label>Remise ponctuelle (optionnel)</label>
     <div class="discount-row">
       <input type="number" id="remise" placeholder="0" min="0" inputmode="decimal">
@@ -3680,6 +3723,8 @@ body.jm-gants #modalMenuBg .jm-menu-groupe > .menu-item{min-height:66px!importan
         <div class="unit-btn on" id="unitEuro" onclick="setRemiseUnit('euro')">€</div>
         <div class="unit-btn" id="unitPct" onclick="setRemiseUnit('pct')">%</div>
       </div>
+    </div>
+
     </div>
 
     <label>Photo facture d'achat (pièce/batterie, optionnel)</label>
@@ -10041,7 +10086,7 @@ function appliquerDistanceVerifiee(km){
   document.getElementById('blocVerifKm').style.display = 'none';
 }
 
-const APP_VERSION = 'jm-express-bon-v370';
+const APP_VERSION = 'jm-express-bon-v371';
 function numeroVersion(tag){
   const m = String(tag || '').match(/v(\d+)$/);
   return m ? Number(m[1]) : NaN;
@@ -24274,5 +24319,88 @@ async function jmClientChoisirContact(){
 <script src="appels.js?v=353"></script>
 <script src="agenda.js?v=348"></script>
 <script src="devis-notifications.js?v=370"></script>
+<script id="jm-reperes-navigation">
+(() => {
+  const by = id => document.getElementById(id);
+  const groups = [
+    ['argent','Encaissement',[['tgAcompte','Acompte'],['tgPaiementRecu','Paiement reçu']]],
+    ['route','Déplacements',[['km','Distance / km'],['tgCamion','Trajet en camion'],['tgRetour','Retour à vide'],['tgBattDeplacement','Trajet achat batterie'],['tgFourn','Aller-retour fournisseur'],['multiBloc','Trajets A → B → C'],['tgAnnulation','Déplacement inutile']]],
+    ['temps','Temps',[['tgAttente','Attente sur place'],['tgGardiennage','Gardiennage']]],
+    ['frais','Prix et frais',[['tgNuit','Nuit'],['tgWe','Week-end'],['tgAuto','Autoroute'],['fraisLibelle','Frais supplémentaires'],['jmRepRemise','Remise / fidélité'],['multiTravailBloc','Manutention particulière']]]
+  ];
+  const collapse = {plusOptionsList:() => togglePlusOptions(), advancedOptions:() => toggleAdvancedOptions()};
+  const blockIds = new Set(['km','fraisLibelle','jmRepRemise','multiBloc','multiTravailBloc','qqMultiBloc']);
+  const target = id => ['km','fraisLibelle'].includes(id) ? by(id)?.closest('.field') : by(id);
+  const anchor = node => node.matches('details') ? node.querySelector('summary') : node;
+  const visible = node => {
+    for(let n=node;n && n.id!=='tabNouveau';n=n.parentElement)
+      if(!collapse[n.id] && (n.hidden || getComputedStyle(n).display==='none')) return false;
+    return !!node;
+  };
+  function decorate(id, kind) {
+    const node=target(id); if(!node) return;
+    node.dataset.jmRep=kind;
+    if(blockIds.has(id)) node.classList.add('jm-rep-bloc');
+    if(!node.classList.contains('toggle')) return;
+    node.tabIndex=0;
+    node.setAttribute('role','button');
+    const sync=() => node.setAttribute('aria-pressed',String(node.classList.contains('on')));
+    sync();
+    new MutationObserver(sync).observe(node,{attributes:true,attributeFilter:['class']});
+    node.addEventListener('keydown',e => {
+      if(e.key===' ' || e.key==='Enter'){e.preventDefault(); if(!e.repeat) node.click();}
+    });
+  }
+  function init() {
+    const steps=by('jmProgression'), form=by('tabNouveau');
+    if(!steps || !form || by('jm-rep-dialog')) return;
+    const reduced=() => matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const open=document.createElement('button'); open.type='button'; open.className='jm-rep-open';
+    open.innerHTML='<span>⌘ Options utiles</span><small>Paiement · Trajets · Attente ›</small>';
+    open.setAttribute('aria-haspopup','dialog'); open.setAttribute('aria-controls','jm-rep-dialog');
+    steps.append(open);
+    const dlg=document.createElement('dialog'); dlg.id='jm-rep-dialog'; dlg.setAttribute('aria-labelledby','jm-rep-title');
+    dlg.innerHTML='<h2 id="jm-rep-title">Options utiles</h2><p>Va directement à un réglage, sans l’activer.</p><div id="jm-rep-list"></div><form method="dialog"><button id="jm-rep-close" autofocus>Fermer</button></form>';
+    document.body.append(dlg);
+    groups.forEach(([kind,,entries]) => entries.forEach(([id]) => decorate(id,kind)));
+    [['qqRetour','route'],['qqMultiBloc','route'],['qqNuit','frais'],['qqWe','frais'],['qqAuto','frais']].forEach(([id,kind]) => decorate(id,kind));
+    let flashTimer;
+    function jump(id) {
+      const t=target(id); if(!t) return;
+      for(let n=t.parentElement;n && n!==form;n=n.parentElement) {
+        if(collapse[n.id] && getComputedStyle(n).display==='none') collapse[n.id]();
+      }
+      const a=anchor(t);
+      dlg.close();
+      requestAnimationFrame(() => {
+        if(!a || !a.getClientRects().length) return;
+        if(!a.matches('.toggle, summary')) a.tabIndex=-1;
+        a.focus({preventScroll:true});
+        const bottom=steps.getBoundingClientRect().bottom;
+        window.scrollTo({top:window.scrollY+a.getBoundingClientRect().top-bottom-12,behavior:reduced()?'instant':'smooth'});
+        form.querySelector('.jm-rep-flash')?.classList.remove('jm-rep-flash');
+        t.classList.add('jm-rep-flash');
+        clearTimeout(flashTimer); flashTimer=setTimeout(()=>t.classList.remove('jm-rep-flash'),2300);
+      });
+    }
+    open.addEventListener('click',() => {
+      const list=by('jm-rep-list'); list.replaceChildren();
+      for(const [kind,title,entries] of groups) {
+        const available=entries.filter(([id]) => visible(target(id))); if(!available.length) continue;
+        const section=document.createElement('section');section.dataset.jmRep=kind;
+        const h=document.createElement('h3');h.textContent=title;
+        const grid=document.createElement('div');grid.className='jm-rep-grid';
+        for(const [id,label] of available){
+          const b=document.createElement('button'); b.type='button'; b.dataset.jmRep=kind;
+          b.textContent=label+' ›';b.addEventListener('click',()=>jump(id));grid.append(b);
+        }
+        section.append(h,grid);list.append(section);
+      }
+      dlg.showModal();
+    });
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init,{once:true}); else init();
+})();
+</script>
 </body>
 </html>
