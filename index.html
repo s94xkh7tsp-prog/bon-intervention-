@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- jm-express-bon-v370 : marqueur de livraison (doit correspondre à CACHE_NAME de sw.js) -->
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
@@ -4325,6 +4326,7 @@ body.jm-gants #modalMenuBg .jm-menu-groupe > .menu-item{min-height:66px!importan
         </div>
         <div class="grp" id="syncBlocActif" style="display:none;">
           <button type="button" class="primary" onclick="synchroniser(true)">🔄 Synchroniser maintenant</button>
+          <button type="button" class="ghost" id="jmActiverDevisMail">Activer les alertes de devis</button>
           <button type="button" class="ghost" style="margin-top:8px;" onclick="ouvrirPartageTournee()">📤 Envoyer feuille de route de secours</button>
         </div>
         <div class="grp" id="syncBlocPrincipal" style="display:none;">
@@ -6004,6 +6006,10 @@ body.jm-gants #modalMenuBg .jm-menu-groupe > .menu-item{min-height:66px!importan
       <button type="button" class="ghost" onclick="prefillDevisMail()">Reprendre les champs du mail</button>
     </details>
     <div class="field">
+      <label for="qqVehiculeMail">Véhicule</label>
+      <input type="text" id="qqVehiculeMail" maxlength="250">
+      <label for="qqEmailMail">E-mail du client</label>
+      <input type="email" id="qqEmailMail" maxlength="250">
       <label for="qqDateSouhaitee">Date souhaitée par le client</label>
       <input type="text" id="qqDateSouhaitee" maxlength="80" placeholder="Ex. 3 décembre">
     </div>
@@ -7709,6 +7715,7 @@ function tryUnlock(){
   const input = document.getElementById('lockInput');
   if(input.value === PIN_CODE){
     document.getElementById('lockScreen').style.display = 'none';
+    document.dispatchEvent(new Event('jm-deverrouille'));
     document.getElementById('lockError').textContent = '';
     input.value = '';
   } else {
@@ -8593,6 +8600,7 @@ async function deverrouillerFaceId(silencieux){
     });
     if(assertion){
       document.getElementById('lockScreen').style.display = 'none';
+      document.dispatchEvent(new Event('jm-deverrouille'));
       document.getElementById('lockError').textContent = '';
     }
   }catch(e){
@@ -10033,7 +10041,7 @@ function appliquerDistanceVerifiee(km){
   document.getElementById('blocVerifKm').style.display = 'none';
 }
 
-const APP_VERSION = 'jm-express-bon-v369';
+const APP_VERSION = 'jm-express-bon-v370';
 function numeroVersion(tag){
   const m = String(tag || '').match(/v(\d+)$/);
   return m ? Number(m[1]) : NaN;
@@ -11832,6 +11840,7 @@ async function genererDocAbandon(){
 
 let QQ_REMISE_UNIT = 'euro';
 let QQ_DERNIER_CALC = null;
+let QQ_IMPORT_EN_COURS = false;
 
 function setQqRemiseUnit(unit){
   QQ_REMISE_UNIT = unit;
@@ -11938,6 +11947,7 @@ function lireDonneesDevisRapide(){
 }
 
 function calculerDevisRapide(){
+  if (QQ_IMPORT_EN_COURS) return;
   const d = lireDonneesDevisRapide();
   const R = MOTEUR_calculerTarif(d, RATES, {typesRemorquage: TYPES_REMORQUAGE});
   R.from = document.getElementById('qqFrom').value.trim();
@@ -24263,5 +24273,6 @@ async function jmClientChoisirContact(){
 </script>
 <script src="appels.js?v=353"></script>
 <script src="agenda.js?v=348"></script>
+<script src="devis-notifications.js?v=370"></script>
 </body>
 </html>

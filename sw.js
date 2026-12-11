@@ -1,7 +1,7 @@
 // v329 — cache distinct par livraison, réponses vérifiées, nettoyage limité à JM Express,
 // retour rapide au document en cache quand le réseau tarde.
 const CACHE_PREFIX = 'jm-express-bon-';
-const CACHE_NAME = 'jm-express-bon-v369';
+const CACHE_NAME = 'jm-express-bon-v370';
 const NAV_TIMEOUT_MS = 4000;
 
 // Seuls les fichiers indispensables doivent pouvoir bloquer l'installation.
@@ -14,6 +14,7 @@ const APP_SHELL_REQUIRED = [
   './operations.js?v=329',
   './game-driver.js?v=329',  // chargé par index.html au démarrage : même livraison obligatoire
   './appels.js?v=353',       // v347 : Mes appels & rentabilité
+  './devis-notifications.js?v=370',
   './agenda.js?v=348'        // v348 : À mettre au calendrier
 ];
 
@@ -194,4 +195,37 @@ self.addEventListener('fetch', (event) => {
       fetch(req).catch(() => caches.match(req))
     );
   }
+});
+
+self.addEventListener('push', event => {
+  let id;
+  try { id = event.data?.json()?.devis; } catch { return; }
+  if (!/^[a-f0-9]{64}$/.test(id || '')) return;
+  event.waitUntil(self.registration.showNotification('Nouvelle demande de devis', {
+    icon: new URL('icon-192.png', self.registration.scope).href,
+    tag: 'jm-devis-' + id,
+    data: {id}
+  }));
+});
+
+self.addEventListener('notificationclick', event => {
+  const id = event.notification.data?.id;
+  if (!/^[a-f0-9]{64}$/.test(id || '')) return;
+  event.notification.close();
+  event.waitUntil((async () => {
+    const target = new URL('./', self.registration.scope);
+    target.searchParams.set('devis', id);
+    const windows = await self.clients.matchAll({type: 'window'});
+    const app = windows.find(client => {
+      const url = new URL(client.url);
+      const root = new URL(self.registration.scope);
+      return url.origin === root.origin && [root.pathname, root.pathname + 'index.html'].includes(url.pathname);
+    });
+    if (app) {
+      app.postMessage({type: 'JM_DEVIS_MAIL', id});
+      await app.focus();
+    } else {
+      await self.clients.openWindow(target.href);
+    }
+  })());
 });
