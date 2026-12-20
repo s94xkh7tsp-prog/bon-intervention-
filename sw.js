@@ -1,7 +1,7 @@
-// v329 — cache distinct par livraison, réponses vérifiées, nettoyage limité à JM Express,
+// v372 — notifications de test séparées (paramètre test=1), cache v372 ; v329 — cache distinct par livraison, réponses vérifiées, nettoyage limité à JM Express,
 // retour rapide au document en cache quand le réseau tarde.
 const CACHE_PREFIX = 'jm-express-bon-';
-const CACHE_NAME = 'jm-express-bon-v371';
+const CACHE_NAME = 'jm-express-bon-v372';
 const NAV_TIMEOUT_MS = 4000;
 
 // Seuls les fichiers indispensables doivent pouvoir bloquer l'installation.
@@ -14,7 +14,7 @@ const APP_SHELL_REQUIRED = [
   './operations.js?v=329',
   './game-driver.js?v=329',  // chargé par index.html au démarrage : même livraison obligatoire
   './appels.js?v=353',       // v347 : Mes appels & rentabilité
-  './devis-notifications.js?v=370',
+  './devis-notifications.js?v=372',
   './agenda.js?v=348'        // v348 : À mettre au calendrier
 ];
 
@@ -198,23 +198,25 @@ self.addEventListener('fetch', (event) => {
 });
 
 self.addEventListener('push', event => {
-  let id;
-  try { id = event.data?.json()?.devis; } catch { return; }
+  let id, test = false;
+  try { const d = event.data?.json(); id = d?.devis; test = d?.test === true; } catch { return; }
   if (!/^[a-f0-9]{64}$/.test(id || '')) return;
-  event.waitUntil(self.registration.showNotification('Nouvelle demande de devis', {
+  event.waitUntil(self.registration.showNotification(test ? 'Demande de test (fictive)' : 'Nouvelle demande de devis', {
     icon: new URL('icon-192.png', self.registration.scope).href,
-    tag: 'jm-devis-' + id,
-    data: {id}
+    tag: (test ? 'jm-devis-test-' : 'jm-devis-') + id,
+    data: {id, test}
   }));
 });
 
 self.addEventListener('notificationclick', event => {
   const id = event.notification.data?.id;
+  const test = event.notification.data?.test === true;
   if (!/^[a-f0-9]{64}$/.test(id || '')) return;
   event.notification.close();
   event.waitUntil((async () => {
     const target = new URL('./', self.registration.scope);
     target.searchParams.set('devis', id);
+    if (test) target.searchParams.set('test', '1');
     const windows = await self.clients.matchAll({type: 'window'});
     const app = windows.find(client => {
       const url = new URL(client.url);
@@ -222,7 +224,7 @@ self.addEventListener('notificationclick', event => {
       return url.origin === root.origin && [root.pathname, root.pathname + 'index.html'].includes(url.pathname);
     });
     if (app) {
-      app.postMessage({type: 'JM_DEVIS_MAIL', id});
+      app.postMessage({type: 'JM_DEVIS_MAIL', id, test});
       await app.focus();
     } else {
       await self.clients.openWindow(target.href);

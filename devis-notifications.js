@@ -6,94 +6,196 @@
     date: 'qqDateSouhaitee', telephone: 'qqClientTel', email: 'qqEmailMail', nom: 'qqClientNom'
   };
   let pending = new URL(location.href).searchParams.get('devis');
+  let pendingTest = new URL(location.href).searchParams.get('test') === '1';
   let loading = false;
   const sw = navigator.serviceWorker;
 
-  const activate = byId('jmActiverDevisMail');
-  activate.addEventListener('click', async () => {
+  const normalBtn = byId('jmActiverDevisMail');
+  const testBtn = byId('jmActiverTestIphone');
+  const labelTest = testBtn.textContent;
+  const labelConfirm = 'Autoriser sur cet iPhone';
+  const currentTarget = () => SYNC.url + '\n' + SYNC.deviceId;
+
+  const decodeKey = value => {
+    if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{87}$/.test(value)) throw Error('clé publique invalide');
+    const key = Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/') + '='), c => c.charCodeAt(0));
+    if (key.length !== 65 || key[0] !== 4) throw Error('clé publique invalide');
+    return key;
+  };
+  const sameKey = (existing, incoming) => {
+    if (!existing) return false;
+    const bytes = new Uint8Array(existing);
+    return bytes.length === incoming.length && bytes.every((value, i) => value === incoming[i]);
+  };
+
+  // ===== VOIE NORMALE : bouton d'origine. Ne touche jamais aux routes de test. =====
+  let busyNormal = false;
+  async function activerNormal() {
     if (!syncActif()) return showToast('Associe d’abord cet iPhone à la synchronisation JM.');
     if (!sw || !('PushManager' in window) || !('Notification' in window)) {
       return showToast('Sur iPhone, ouvre JM depuis son icône sur l’écran d’accueil (iOS 16.4 ou plus récent).');
     }
-
-    activate.disabled = true;
+    if (await Notification.requestPermission() !== 'granted') {
+      return showToast('Autorise les notifications JM dans les réglages de l’iPhone.');
+    }
+    const {publicKey} = await syncApi('/devis-mail/config');
+    const registration = await sw.getRegistration();
+    if (!registration?.active) throw Error('Application hors ligne non prête');
+    const encoded = publicKey.replace(/-/g, '+').replace(/_/g, '/');
+    const key = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
+    let subscription = await registration.pushManager.getSubscription();
+    const oldKey = new Uint8Array(subscription?.options.applicationServerKey || 0);
+    if (subscription && (oldKey.length !== key.length || oldKey.some((byte, i) => byte !== key[i]))) {
+      await subscription.unsubscribe();
+      subscription = null;
+    }
+    subscription ||= await registration.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: key});
+    await syncApi('/devis-mail/abonnement', subscription.toJSON());
+    showToast('Alertes de devis activées sur cet appareil.');
+  }
+  normalBtn.addEventListener('click', async () => {
+    if (busyNormal) return;
+    busyNormal = true;
+    normalBtn.disabled = true;
     try {
-      if (await Notification.requestPermission() !== 'granted') {
-        return showToast('Autorise les notifications JM dans les réglages de l’iPhone.');
-      }
-      const {publicKey} = await syncApi('/devis-mail/config');
-      const registration = await sw.getRegistration();
-      if (!registration?.active) throw Error('Application hors ligne non prête');
-      const encoded = publicKey.replace(/-/g, '+').replace(/_/g, '/');
-      const key = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
-      let subscription = await registration.pushManager.getSubscription();
-      const oldKey = new Uint8Array(subscription?.options.applicationServerKey || 0);
-      if (subscription && (oldKey.length !== key.length || oldKey.some((byte, i) => byte !== key[i]))) {
-        await subscription.unsubscribe();
-        subscription = null;
-      }
-      subscription ||= await registration.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: key});
-      await syncApi('/devis-mail/abonnement', subscription.toJSON());
-      showToast('Alertes de devis activées sur cet appareil.');
+      await activerNormal();
     } catch {
       showToast('Activation impossible. Vérifie la connexion et la configuration du serveur JM.');
     } finally {
-      activate.disabled = false;
+      busyNormal = false;
+      normalBtn.disabled = false;
     }
   });
 
+  // ===== VOIE DE TEST : bouton séparé, deux clics, aucun repli vers la voie normale. =====
+  let attente = null;   // premier clic réussi : serveur confirmé pour un court instant
+  let busyTest = false;
+  const resetTest = () => { attente = null; testBtn.textContent = labelTest; };
+  const refusTest = () => {
+    resetTest();
+    showToast('Le serveur n’a pas confirmé le test pour cet iPhone. Aucune permission demandée, rien n’a été envoyé.');
+  };
+
+  // Premier clic : vérification seulement. Refus => arrêt net, aucune permission, aucun appel de la voie normale.
+  async function verifierTest() {
+    if (!syncActif()) return showToast('Aucune synchronisation active. Rien n’a été modifié.');
+    if (!sw || !('PushManager' in window) || !('Notification' in window)) {
+      return showToast('Ouvre JM depuis son icône sur l’écran d’accueil.');
+    }
+    const target = currentTarget();
+    const config = await syncApi('/test-iphone/configuration');
+    if (config?.mode !== 'test' || config?.ready !== true || config?.target !== 'current-device' ||
+        currentTarget() !== target || !syncActif()) return refusTest();
+    const key = decodeKey(config.publicKey);
+    const registration = await sw.getRegistration();
+    if (!registration?.active || !registration.pushManager) throw Error('appli non prête');
+    const prior = await registration.pushManager.getSubscription();
+    if (prior && !sameKey(prior.options?.applicationServerKey, key)) {
+      return showToast('Un abonnement existe avec une autre clé. Il n’a pas été modifié.');
+    }
+    if (currentTarget() !== target || !syncActif()) return;
+    attente = {target, key, registration, until: Date.now() + 60000};
+    testBtn.textContent = labelConfirm;
+    showToast('Serveur de test vérifié. Appuie à nouveau pour autoriser cet iPhone.');
+  }
+
+  // Second clic : permission, abonnement de test. Jamais de désabonnement, jamais de voie normale.
+  async function confirmerTest() {
+    const checked = attente;
+    resetTest();
+    const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+    if (permission !== 'granted') return showToast('Permission non accordée. Aucun abonnement envoyé.');
+    if (currentTarget() !== checked.target || !syncActif() || checked.until <= Date.now()) {
+      return showToast('Vérification expirée. Recommence par vérifier le serveur.');
+    }
+    const manager = checked.registration.pushManager;
+    const prior = await manager.getSubscription();
+    if (prior && !sameKey(prior.options?.applicationServerKey, checked.key)) {
+      return showToast('Abonnement existant préservé. Inscription de test arrêtée.');
+    }
+    const subscription = prior || await manager.subscribe({userVisibleOnly: true, applicationServerKey: checked.key});
+    if (currentTarget() !== checked.target || !syncActif() || checked.until <= Date.now()) return;
+    const result = await syncApi('/test-iphone/abonnement', subscription.toJSON());
+    if (result?.ok !== true || result?.mode !== 'test' || result?.target !== 'current-device') {
+      return showToast('Inscription de test non confirmée. Aucune alerte n’a été envoyée.');
+    }
+    showToast('Inscription de test confirmée sur cet iPhone. Aucune alerte envoyée.');
+  }
+
+  testBtn.addEventListener('click', async () => {
+    if (busyTest) return;
+    busyTest = true;
+    testBtn.disabled = true;
+    try {
+      if (attente && attente.until > Date.now() && attente.target === currentTarget()) {
+        await confirmerTest();
+      } else {
+        await verifierTest();
+      }
+    } catch {
+      resetTest();
+      showToast('Test impossible. Aucune permission demandée, aucune alerte envoyée.');
+    } finally {
+      busyTest = false;
+      testBtn.disabled = false;
+    }
+  });
+
+  // Le bouton de test n'apparaît que si le serveur confirme le pilote pour cet iPhone.
+  async function afficherTestSiPret() {
+    if (!syncActif()) return;
+    try {
+      const c = await syncApi('/test-iphone/configuration');
+      if (c?.ready === true && c.mode === 'test' && c.target === 'current-device') testBtn.style.display = '';
+    } catch { /* pilote coupé : bouton de test reste caché */ }
+  }
+
+  // ===== LECTURE DES DEVIS : voie normale ou voie de test selon le drapeau de la notification =====
   async function ouvrirDemande() {
     if (!ID.test(pending || '') || loading || !window.JM_PRET || byId('lockScreen').style.display === 'flex') return;
     if (!syncActif()) return showToast('Associe cet appareil à la synchronisation pour ouvrir la demande.');
     const id = pending;
+    const test = pendingTest;
     loading = true;
     try {
-      const {champs} = await syncApi('/devis-mail/' + id);
+      const {champs} = await syncApi(test ? '/test-iphone/demande/' + id : '/devis-mail/' + id);
       if (pending !== id || byId('lockScreen').style.display === 'flex') return;
       const draft = Object.values(fields).some(field => byId(field).value.trim()) ||
         ['qqKm', 'qqMailSource'].some(field => byId(field).value.trim());
       if (draft && !window.confirm('Ouvrir cette demande et remplacer la saisie actuelle du devis rapide ?')) {
-        pending = null;
+        pending = null; pendingTest = false;
       } else {
-        QQ_IMPORT_EN_COURS = true;
-        try {
-          openQuickQuote();
-          for (const field of ['qqKm', 'qqMailSource', 'qqRemise', 'qqCtPrestataire', 'qqCtKmRetour', 'qqCampagne']) {
-            byId(field).value = '';
-          }
-          byId('qqValidite').value = '15';
-          byId('qqOrigine').selectedIndex = 0;
-          for (const field of ['qqNuit', 'qqWe', 'qqAuto', 'qqCamion', 'qqRetour']) byId(field).classList.remove('on');
-          document.querySelectorAll('.qqExtraCheck:checked').forEach(box => { box.checked = false; });
-          setQqRemiseUnit('euro');
-          jmMultiRestaurer('qqMulti', {});
-          for (const [key, field] of Object.entries(fields)) byId(field).value = champs[key] || '';
-          rvReset(RV_CTX.devis);
-          // Prestation transmise par le formulaire : sélectionnée seulement si la valeur existe dans la liste de l'appli.
-          // Code interne inchangé (pneu_chg) ; libellé client « Changement de roue » dans Devis rapide seulement.
-          // Prestation inconnue ou absente : aucune sélection, le choix reste manuel.
-          const prestation = String(champs.prestation || '');
-          const selectType = byId('qqType');
-          const reconnue = !!prestation && [...selectType.options].some(o => o.value === prestation);
-          selectType.value = reconnue ? prestation : '';
-          if (reconnue && prestation === 'pneu_chg') {
-            const option = [...selectType.options].find(o => o.value === 'pneu_chg');
-            if (option) option.text = 'Changement de roue';
-          }
-          qqSurTypeChange();
-          qqEtatDistanceReset();
-          byId('qqResult').textContent = '—';
-          byId('qqDetail').textContent = '';
-          QQ_DERNIER_CALC = null;
-        } finally {
-          QQ_IMPORT_EN_COURS = false;
+        openQuickQuote();
+        for (const field of ['qqKm', 'qqMailSource', 'qqRemise', 'qqCtPrestataire', 'qqCtKmRetour', 'qqCampagne']) {
+          byId(field).value = '';
         }
-        pending = null;
+        byId('qqValidite').value = '15';
+        byId('qqOrigine').selectedIndex = 0;
+        for (const field of ['qqNuit', 'qqWe', 'qqAuto', 'qqCamion', 'qqRetour']) byId(field).classList.remove('on');
+        document.querySelectorAll('.qqExtraCheck:checked').forEach(box => { box.checked = false; });
+        setQqRemiseUnit('euro');
+        jmMultiRestaurer('qqMulti', {});
+        for (const [key, field] of Object.entries(fields)) byId(field).value = champs[key] || '';
+        rvReset(RV_CTX.devis);
+        const prestation = String(champs.prestation || '');
+        const selectType = byId('qqType');
+        const reconnue = !!prestation && [...selectType.options].some(o => o.value === prestation);
+        selectType.value = reconnue ? prestation : '';
+        if (reconnue && prestation === 'pneu_chg') {
+          const option = [...selectType.options].find(o => o.value === 'pneu_chg');
+          if (option) option.text = 'Changement de roue';
+        }
+        qqSurTypeChange();
+        qqEtatDistanceReset();
+        byId('qqResult').textContent = '—';
+        byId('qqDetail').textContent = '';
+        QQ_DERNIER_CALC = null;
+        pending = null; pendingTest = false;
         showToast('Demande importée. Vérifie les informations avant de calculer.');
       }
-
       const url = new URL(location.href);
       url.searchParams.delete('devis');
+      url.searchParams.delete('test');
       history.replaceState(history.state, '', url);
     } catch (error) {
       showToast(error.message === 'HTTP 404' ? 'Cette demande a expiré ou est introuvable.' :
@@ -110,7 +212,9 @@
   sw?.addEventListener('message', event => {
     if (event.data?.type !== 'JM_DEVIS_MAIL' || !ID.test(event.data.id || '')) return;
     pending = event.data.id;
+    pendingTest = event.data.test === true;
     void ouvrirDemande();
   });
+  void afficherTestSiPret();
   void ouvrirDemande();
 })();

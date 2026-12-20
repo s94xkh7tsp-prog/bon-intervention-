@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- jm-express-bon-v371 : marqueur de livraison (doit correspondre à CACHE_NAME de sw.js) -->
+<!-- jm-express-bon-v372 : marqueur de livraison (doit correspondre à CACHE_NAME de sw.js) -->
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
@@ -4372,6 +4372,7 @@ html[data-theme="dark"] [data-jm-rep="frais"]{--jm-rep-accent:#d9b8ff;--jm-rep-t
         <div class="grp" id="syncBlocActif" style="display:none;">
           <button type="button" class="primary" onclick="synchroniser(true)">🔄 Synchroniser maintenant</button>
           <button type="button" class="ghost" id="jmActiverDevisMail">Activer les alertes de devis</button>
+          <button type="button" class="ghost" id="jmActiverTestIphone" style="display:none">Vérifier le serveur de test</button>
           <button type="button" class="ghost" style="margin-top:8px;" onclick="ouvrirPartageTournee()">📤 Envoyer feuille de route de secours</button>
         </div>
         <div class="grp" id="syncBlocPrincipal" style="display:none;">
@@ -10086,7 +10087,7 @@ function appliquerDistanceVerifiee(km){
   document.getElementById('blocVerifKm').style.display = 'none';
 }
 
-const APP_VERSION = 'jm-express-bon-v371';
+const APP_VERSION = 'jm-express-bon-v372';
 function numeroVersion(tag){
   const m = String(tag || '').match(/v(\d+)$/);
   return m ? Number(m[1]) : NaN;
@@ -24318,7 +24319,7 @@ async function jmClientChoisirContact(){
 </script>
 <script src="appels.js?v=353"></script>
 <script src="agenda.js?v=348"></script>
-<script src="devis-notifications.js?v=370"></script>
+<script src="devis-notifications.js?v=372"></script>
 <script id="jm-reperes-navigation">
 (() => {
   const by = id => document.getElementById(id);
