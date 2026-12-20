@@ -146,8 +146,43 @@
     if (!syncActif()) return;
     try {
       const c = await syncApi('/test-iphone/configuration');
-      if (c?.ready === true && c.mode === 'test' && c.target === 'current-device') testBtn.style.display = '';
+      if (c?.ready === true && c.mode === 'test' && c.target === 'current-device') testBtn.style.display = ''; ajouterBoutonDemandeFictive();
     } catch { /* pilote coupé : bouton de test reste caché */ }
+  }
+
+  // ===== PILOTE v373 : bouton d'injection de demande fictive, réservé à A, confirmation, usage unique =====
+  let demandeFictiveEnvoyee = false;
+  async function envoyerDemandeFictive(b) {
+    if (demandeFictiveEnvoyee) return;
+    if (!syncActif()) return showToast('Aucune synchronisation active. Rien n’a été envoyé.');
+    if (!window.confirm('Envoyer UNE demande fictive « TEST INTERNE - Renault Clio » à cet iPhone ? Une notification de test partira. Aucun client n’est concerné.')) return;
+    demandeFictiveEnvoyee = true;
+    b.disabled = true;
+    b.textContent = 'Demande fictive envoyée (une seule fois)';
+    const corps = {
+      demande_id: 'TEST-CLIO-' + Date.now().toString(36).toUpperCase(),
+      vehicule: 'TEST INTERNE - Renault Clio',
+      depart: 'TEST INTERNE',
+      destination: 'TEST INTERNE',
+      telephone: '000 000 000',
+      nom: 'TEST INTERNE'
+    };
+    try {
+      const r = await syncApi('/test-iphone/demande', corps);
+      showToast(r?.arret ? 'Demande fictive non envoyée : ' + r.arret : 'Demande fictive envoyée : ' + (r?.envoyes ?? 0) + ' notification(s).');
+    } catch {
+      showToast('Envoi incertain. Aucun nouvel essai automatique.');
+    }
+  }
+  function ajouterBoutonDemandeFictive() {
+    if (SYNC.deviceId !== 'A' || byId('jmEnvoyerDemandeFictive')) return;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.id = 'jmEnvoyerDemandeFictive';
+    b.className = 'ghost';
+    b.textContent = 'Envoyer une demande fictive (test)';
+    b.addEventListener('click', () => { if (!b.disabled) envoyerDemandeFictive(b); });
+    testBtn.after(b);
   }
 
   // ===== LECTURE DES DEVIS : voie normale ou voie de test selon le drapeau de la notification =====
