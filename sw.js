@@ -1,7 +1,7 @@
-// v373 — bouton d'injection de test (pilote A) ; v372 — notifications de test séparées (paramètre test=1), cache v372 ; v329 — cache distinct par livraison, réponses vérifiées, nettoyage limité à JM Express,
+// v374 — reprise de la demande de test après clic (dépôt avant focus) ; v373 — bouton d'injection de test (pilote A) ; v372 — notifications de test séparées (paramètre test=1), cache v372 ; v329 — cache distinct par livraison, réponses vérifiées, nettoyage limité à JM Express,
 // retour rapide au document en cache quand le réseau tarde.
 const CACHE_PREFIX = 'jm-express-bon-';
-const CACHE_NAME = 'jm-express-bon-v373';
+const CACHE_NAME = 'jm-express-bon-v374';
 const NAV_TIMEOUT_MS = 4000;
 
 // Seuls les fichiers indispensables doivent pouvoir bloquer l'installation.
@@ -214,6 +214,12 @@ self.addEventListener('notificationclick', event => {
   if (!/^[a-f0-9]{64}$/.test(id || '')) return;
   event.notification.close();
   event.waitUntil((async () => {
+    if (test) {
+      await caches.open('jm-express-pending-v374')
+        .then(c => c.put(new URL('__jm_pending_test__', self.registration.scope).href,
+          new Response(JSON.stringify({id, test: true, at: Date.now()}), {headers: {'Content-Type': 'application/json'}})))
+        .catch(() => {});
+    }
     const target = new URL('./', self.registration.scope);
     target.searchParams.set('devis', id);
     if (test) target.searchParams.set('test', '1');
