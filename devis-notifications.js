@@ -8,6 +8,11 @@
   let pending = new URL(location.href).searchParams.get('devis');
   let pendingTest = new URL(location.href).searchParams.get('test') === '1';
   let loading = false;
+  let testPret = false;                       // v378 : pilote de test confirmé par le serveur pour cet appareil
+  let secoursEnCours = false;                 // v378 : vrai seulement pendant un secours au retour au premier plan
+  const brouillonPresent = () => Object.values(fields).some(field => byId(field).value.trim()) ||
+    ['qqKm', 'qqMailSource'].some(field => byId(field).value.trim());
+  const verrouille = () => byId('lockScreen').style.display === 'flex';
   const sw = navigator.serviceWorker;
 
   const normalBtn = byId('jmActiverDevisMail');
@@ -146,7 +151,7 @@
     if (!syncActif()) return;
     try {
       const c = await syncApi('/test-iphone/configuration');
-      if (c?.ready === true && c.mode === 'test' && c.target === 'current-device') { testBtn.style.display = ''; ajouterBoutonReprise(); ajouterBoutonDiagnostic(); }
+      if (c?.ready === true && c.mode === 'test' && c.target === 'current-device') { testPret = true; testBtn.style.display = ''; ajouterBoutonReprise(); ajouterBoutonDiagnostic(); }
     } catch { /* pilote coupé : bouton de test reste caché */ }
   }
 
@@ -187,15 +192,41 @@
   }
 
   // Reprise automatique : au retour au premier plan, au déverrouillage, au démarrage. Jamais en boucle.
-  async function reprendreEnAttente() {
+  async function reprendreEnAttente(retour = false) {
     if (!pending) {
       const p = await lirePendingSW().catch(() => null);
-      if (!p) return;
+      if (!p) return retour ? reprendreSansClic() : undefined;
       if (estTraite(p.id)) return effacerPendingSW().catch(() => {});
       pending = p.id;
       pendingTest = true;
     }
     return ouvrirDemande();
+  }
+
+  // Secours v378 (WebKit 268797) : sur iOS, le clic de notification ne parvient pas toujours au service worker.
+  // Au retour au premier plan, A demande au serveur l'unique demande fictive (GET seul, sans calcul).
+  // Aucun secours si un brouillon existe : rien n'est remplacé ni marqué traité. Au plus une tentative par 20 s.
+  let secoursDepuis = 0;
+  async function reprendreSansClic() {
+    if (!testPret || pending || loading || !window.JM_PRET || verrouille()) return;
+    if (SYNC.deviceId !== 'A' || !syncActif()) return;
+    if (Date.now() - secoursDepuis < 20000) return;
+    secoursDepuis = Date.now();
+    if (brouillonPresent()) return;
+    secoursEnCours = true;
+    try {
+      let id;
+      try { ({ id } = await syncApi('/test-iphone/en-attente')); } catch { return; }
+      // Contrôle après l'attente : si Jamal a commencé à saisir ou si l'écran est verrouillé, on n'importe rien.
+      if (pending || loading || verrouille() || brouillonPresent()) return;
+      if (!ID.test(id || '') || estTraite(id)) return;
+      pending = id;
+      pendingTest = true;
+      await ouvrirDemande();
+      if (pending === id && !estTraite(id)) { pending = null; pendingTest = false; }   // échec : pas de relance en boucle
+    } finally {
+      secoursEnCours = false;
+    }
   }
 
   // Reprise manuelle : identifiant saisi sur A (lu dans D1). Lecture GET seulement, jamais de POST.
@@ -298,7 +329,10 @@
       if (pending !== id || byId('lockScreen').style.display === 'flex') return;
       const draft = Object.values(fields).some(field => byId(field).value.trim()) ||
         ['qqKm', 'qqMailSource'].some(field => byId(field).value.trim());
-      if (draft && !window.confirm('Ouvrir cette demande et remplacer la saisie actuelle du devis rapide ?')) {
+      if (draft && secoursEnCours) {
+        // Secours : un brouillon est apparu pendant l'attente. Rien n'est importé, rien n'est marqué traité.
+        pending = null; pendingTest = false;
+      } else if (draft && !window.confirm('Ouvrir cette demande et remplacer la saisie actuelle du devis rapide ?')) {
         pending = null; pendingTest = false;
         if (test) { marquerTraite(id); void effacerPendingSW(); }
       } else {
@@ -349,8 +383,8 @@
   document.addEventListener('jm-pret', () => void reprendreEnAttente());
   document.addEventListener('jm-deverrouille', () => void reprendreEnAttente());
   window.addEventListener('online', () => void reprendreEnAttente());
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) void reprendreEnAttente(); });
-  window.addEventListener('focus', () => void reprendreEnAttente());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) void reprendreEnAttente(true); });
+  window.addEventListener('focus', () => void reprendreEnAttente(true));
   sw?.addEventListener('message', event => {
     if (event.data?.type !== 'JM_DEVIS_MAIL' || !ID.test(event.data.id || '')) return;
     pending = event.data.id;
