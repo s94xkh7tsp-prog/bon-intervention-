@@ -146,7 +146,7 @@
     if (!syncActif()) return;
     try {
       const c = await syncApi('/test-iphone/configuration');
-      if (c?.ready === true && c.mode === 'test' && c.target === 'current-device') testBtn.style.display = ''; ajouterBoutonReprise();
+      if (c?.ready === true && c.mode === 'test' && c.target === 'current-device') { testBtn.style.display = ''; ajouterBoutonReprise(); ajouterBoutonInjectionTemporaire(); }
     } catch { /* pilote coupé : bouton de test reste caché */ }
   }
 
@@ -217,6 +217,48 @@
     b.className = 'ghost';
     b.textContent = 'Reprendre la demande fictive (saisir l’identifiant)';
     b.addEventListener('click', reprendreDemandeFictive);
+    testBtn.after(b);
+  }
+
+  // ===== PILOTE v376 : injection temporaire à usage unique (pilote A), confirmation, identifiant neuf =====
+  const INJECTION_CLE = 'jmInjectionTemporaireV376';
+  function injectionDejaUtilisee() { try { return localStorage.getItem(INJECTION_CLE) === 'utilisee'; } catch { return false; } }
+  function marquerInjectionUtilisee() { try { localStorage.setItem(INJECTION_CLE, 'utilisee'); } catch { /* stockage indisponible */ } }
+  function identifiantNeuf() {
+    const octets = new Uint8Array(32); crypto.getRandomValues(octets);
+    return [...octets].map(o => o.toString(16).padStart(2, '0')).join('');
+  }
+  async function envoyerInjectionTemporaire(b) {
+    if (injectionDejaUtilisee()) { b.remove(); return; }
+    if (!syncActif()) return showToast('Aucune synchronisation active. Rien n’a été envoyé.');
+    if (!window.confirm('Envoyer UNE demande fictive « TEST INTERNE - Renault Clio » à cet iPhone ? Une notification de test partira. Aucun client n’est concerné.')) return;
+    marquerInjectionUtilisee();
+    b.disabled = true;
+    b.textContent = 'Injection temporaire utilisée';
+    const corps = {
+      demande_id: identifiantNeuf(),
+      vehicule: 'TEST INTERNE - Renault Clio',
+      depart: 'TEST INTERNE',
+      destination: 'TEST INTERNE',
+      telephone: '000 000 000',
+      nom: 'TEST INTERNE',
+      prestation: 'depannage'
+    };
+    try {
+      const r = await syncApi('/test-iphone/demande', corps);
+      showToast(r?.arret ? 'Demande fictive non envoyée : ' + r.arret : 'Demande fictive envoyée : ' + (r?.envoyes ?? 0) + ' notification(s).');
+    } catch {
+      showToast('Envoi incertain. Aucun nouvel essai automatique.');
+    }
+  }
+  function ajouterBoutonInjectionTemporaire() {
+    if (SYNC.deviceId !== 'A' || byId('jmInjectionTemporaire') || injectionDejaUtilisee()) return;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.id = 'jmInjectionTemporaire';
+    b.className = 'ghost';
+    b.textContent = 'Injection temporaire (une fois)';
+    b.addEventListener('click', () => { if (!b.disabled) envoyerInjectionTemporaire(b); });
     testBtn.after(b);
   }
 
