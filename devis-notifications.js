@@ -257,14 +257,15 @@
           const option = [...selectType.options].find(o => o.value === 'pneu_chg');
           if (option) option.text = 'Changement de roue';
         }
-        qqSurTypeChange();
+        QQ_IMPORT_EN_COURS = true;   // pas de calcul automatique : le devis reste sans prix
+        try { qqSurTypeChange(); } finally { QQ_IMPORT_EN_COURS = false; }
         qqEtatDistanceReset();
         byId('qqResult').textContent = '—';
         byId('qqDetail').textContent = '';
         QQ_DERNIER_CALC = null;
         pending = null; pendingTest = false;
         if (test) { marquerTraite(id); void effacerPendingSW(); }
-        showToast('Demande importée. Vérifie les informations avant de calculer.');
+        showToast(reconnue ? 'Demande importée. Vérifie les informations avant de calculer.' : 'Demande importée sans prestation reconnue : choisis le type d’intervention avant de calculer.');
       }
       const url = new URL(location.href);
       url.searchParams.delete('devis');

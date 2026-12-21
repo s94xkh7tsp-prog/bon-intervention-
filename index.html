@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- jm-express-bon-v374 : marqueur de livraison (doit correspondre à CACHE_NAME de sw.js) -->
+<!-- jm-express-bon-v375 : marqueur de livraison (doit correspondre à CACHE_NAME de sw.js) -->
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
@@ -10087,7 +10087,7 @@ function appliquerDistanceVerifiee(km){
   document.getElementById('blocVerifKm').style.display = 'none';
 }
 
-const APP_VERSION = 'jm-express-bon-v374';
+const APP_VERSION = 'jm-express-bon-v375';
 function numeroVersion(tag){
   const m = String(tag || '').match(/v(\d+)$/);
   return m ? Number(m[1]) : NaN;
@@ -11994,6 +11994,7 @@ function lireDonneesDevisRapide(){
 
 function calculerDevisRapide(){
   if (QQ_IMPORT_EN_COURS) return;
+  if (!document.getElementById('qqType').value) { QQ_DERNIER_CALC = null; document.getElementById('qqResult').textContent = '—'; document.getElementById('qqDetail').innerHTML = ''; return; }
   const d = lireDonneesDevisRapide();
   const R = MOTEUR_calculerTarif(d, RATES, {typesRemorquage: TYPES_REMORQUAGE});
   R.from = document.getElementById('qqFrom').value.trim();
@@ -24319,7 +24320,7 @@ async function jmClientChoisirContact(){
 </script>
 <script src="appels.js?v=353"></script>
 <script src="agenda.js?v=348"></script>
-<script src="devis-notifications.js?v=374"></script>
+<script src="devis-notifications.js?v=375"></script>
 <script id="jm-reperes-navigation">
 (() => {
   const by = id => document.getElementById(id);
