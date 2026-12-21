@@ -1,7 +1,7 @@
 // v374 — reprise de la demande de test après clic (dépôt avant focus) ; v373 — bouton d'injection de test (pilote A) ; v372 — notifications de test séparées (paramètre test=1), cache v372 ; v329 — cache distinct par livraison, réponses vérifiées, nettoyage limité à JM Express,
 // retour rapide au document en cache quand le réseau tarde.
 const CACHE_PREFIX = 'jm-express-bon-';
-const CACHE_NAME = 'jm-express-bon-v376';
+const CACHE_NAME = 'jm-express-bon-v377';
 const NAV_TIMEOUT_MS = 4000;
 
 // Seuls les fichiers indispensables doivent pouvoir bloquer l'installation.
@@ -14,7 +14,7 @@ const APP_SHELL_REQUIRED = [
   './operations.js?v=329',
   './game-driver.js?v=329',  // chargé par index.html au démarrage : même livraison obligatoire
   './appels.js?v=353',       // v347 : Mes appels & rentabilité
-  './devis-notifications.js?v=372',
+  './devis-notifications.js?v=377',
   './agenda.js?v=348'        // v348 : À mettre au calendrier
 ];
 

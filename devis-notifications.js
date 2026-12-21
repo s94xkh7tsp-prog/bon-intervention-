@@ -146,7 +146,7 @@
     if (!syncActif()) return;
     try {
       const c = await syncApi('/test-iphone/configuration');
-      if (c?.ready === true && c.mode === 'test' && c.target === 'current-device') { testBtn.style.display = ''; ajouterBoutonReprise(); ajouterBoutonInjectionTemporaire(); }
+      if (c?.ready === true && c.mode === 'test' && c.target === 'current-device') { testBtn.style.display = ''; ajouterBoutonReprise(); ajouterBoutonDiagnostic(); }
     } catch { /* pilote coupé : bouton de test reste caché */ }
   }
 
@@ -220,46 +220,69 @@
     testBtn.after(b);
   }
 
-  // ===== PILOTE v376 : injection temporaire à usage unique (pilote A), confirmation, identifiant neuf =====
-  const INJECTION_CLE = 'jmInjectionTemporaireV376';
-  function injectionDejaUtilisee() { try { return localStorage.getItem(INJECTION_CLE) === 'utilisee'; } catch { return false; } }
-  function marquerInjectionUtilisee() { try { localStorage.setItem(INJECTION_CLE, 'utilisee'); } catch { /* stockage indisponible */ } }
-  function identifiantNeuf() {
-    const octets = new Uint8Array(32); crypto.getRandomValues(octets);
-    return [...octets].map(o => o.toString(16).padStart(2, '0')).join('');
-  }
-  async function envoyerInjectionTemporaire(b) {
-    if (injectionDejaUtilisee()) { b.remove(); return; }
-    if (!syncActif()) return showToast('Aucune synchronisation active. Rien n’a été envoyé.');
-    if (!window.confirm('Envoyer UNE demande fictive « TEST INTERNE - Renault Clio » à cet iPhone ? Une notification de test partira. Aucun client n’est concerné.')) return;
-    marquerInjectionUtilisee();
-    b.disabled = true;
-    b.textContent = 'Injection temporaire utilisée';
-    const corps = {
-      demande_id: identifiantNeuf(),
-      vehicule: 'TEST INTERNE - Renault Clio',
-      depart: 'TEST INTERNE',
-      destination: 'TEST INTERNE',
-      telephone: '000 000 000',
-      nom: 'TEST INTERNE',
-      prestation: 'depannage'
-    };
+  // ===== DIAGNOSTIC PILOTE v377 : lecture seule, pilote A uniquement. Ne crée, n'efface ni n'écrit aucun cache, dépôt ou jeton. =====
+  async function diagnosticPilote(sortie) {
+    const lignes = [];
+    const a = (k, v) => lignes.push(k + ' : ' + (typeof v === 'string' ? v : JSON.stringify(v)));
+    const chemin = u => { try { const x = new URL(u); return x.pathname.replace(/^.*\//, '') + x.search; } catch { return '?'; } };
     try {
-      const r = await syncApi('/test-iphone/demande', corps);
-      showToast(r?.arret ? 'Demande fictive non envoyée : ' + r.arret : 'Demande fictive envoyée : ' + (r?.envoyes ?? 0) + ' notification(s).');
-    } catch {
-      showToast('Envoi incertain. Aucun nouvel essai automatique.');
-    }
+      const regs = await sw.getRegistrations();
+      a('enregistrements de service worker', regs.length);
+      for (const r of regs) {
+        a('script enregistré', chemin(r.active ? r.active.scriptURL : r.installing ? r.installing.scriptURL : r.waiting ? r.waiting.scriptURL : 'aucun'));
+        a('worker actif', r.active ? 'oui' : 'non');
+        a('worker en attente', r.waiting ? chemin(r.waiting.scriptURL) : 'aucun');
+      }
+      a('contrôleur de cette page', sw.controller ? chemin(sw.controller.scriptURL) : 'aucun (rechargement nécessaire pour une page neuve)');
+    } catch { a('service worker', 'indisponible'); }
+    try {
+      const noms = await caches.keys();
+      const appli = noms.filter(n => /^jm-express-bon-v\d+$/.test(n)).sort();
+      a('caches applicatifs présents', appli);
+      for (const nom of appli) {
+        const cles = (await (await caches.open(nom)).keys()).map(r => chemin(r.url));
+        const v = nom.match(/v(\d+)$/)[1];
+        a(nom + ' : devis-notifications.js?v=' + v, cles.includes('devis-notifications.js?v=' + v));
+        a(nom + ' : devis-notifications.js?v=372 (obsolète)', cles.includes('devis-notifications.js?v=372'));
+      }
+    } catch { a('caches applicatifs', 'indisponibles'); }
+    try {
+      // lecture seule : on vérifie l'existence avant d'ouvrir, pour ne jamais créer le cache de dépôt
+      if (!(await caches.has(PENDING_CACHE))) a('dépôt de clic', 'aucun cache de dépôt : rien à lire (jamais déposé, déjà consommé, ou cache purgé)');
+      else {
+        const r = await (await caches.open(PENDING_CACHE)).match(pendingUrl());
+        if (!r) a('dépôt de clic', 'absent : aucune entrée à cet emplacement (jamais déposé, déjà consommé, ou purgé — non distinguable ici)');
+        else {
+          const d = await r.json();
+          const age = Math.round((Date.now() - d.at) / 60000);
+          a('dépôt de clic', 'présent, non modifié');
+          a('âge (minutes)', age);
+          a('expiré (plus de 120 min)', age > 120 || age < 0);
+          a('identifiant au bon format', ID.test(d.id || ''));
+          a('drapeau test', d.test === true);
+          a('demande déjà importée', estTraite(d.id));
+        }
+      }
+    } catch { a('dépôt de clic', 'illisible'); }
+    a('demande en attente en mémoire', pending ? 'oui' : 'non');
+    a('application prête (JM_PRET)', window.JM_PRET === true);
+    a('écran verrouillé affiché', byId('lockScreen').style.display === 'flex');
+    a('demandes déjà importées (localStorage)', lireJson(TEST_TRAITES, []).length);
+    sortie.textContent = lignes.join('\n');
   }
-  function ajouterBoutonInjectionTemporaire() {
-    if (SYNC.deviceId !== 'A' || byId('jmInjectionTemporaire') || injectionDejaUtilisee()) return;
+  function ajouterBoutonDiagnostic() {
+    if (SYNC.deviceId !== 'A' || byId('jmDiagnosticPilote')) return;
     const b = document.createElement('button');
     b.type = 'button';
-    b.id = 'jmInjectionTemporaire';
+    b.id = 'jmDiagnosticPilote';
     b.className = 'ghost';
-    b.textContent = 'Injection temporaire (une fois)';
-    b.addEventListener('click', () => { if (!b.disabled) envoyerInjectionTemporaire(b); });
+    b.textContent = 'Diagnostic pilote (lecture seule)';
+    const sortie = document.createElement('pre');
+    sortie.id = 'jmDiagnosticPiloteSortie';
+    sortie.style.cssText = 'white-space:pre-wrap;font-size:12px;margin:6px 0';
+    b.addEventListener('click', () => { sortie.textContent = 'Calcul…'; void diagnosticPilote(sortie); });
     testBtn.after(b);
+    b.after(sortie);
   }
 
   // ===== LECTURE DES DEVIS : voie normale ou voie de test selon le drapeau de la notification =====
